@@ -68,8 +68,8 @@ file on your default branch. A batch creates one capture per file.
 - **Note** · `inbox/<id>.md` holds the body and your comment, separated by a
   blank line. The `source_url` field keeps the shared URL even if you edit the body.
 - **Attachment** · `inbox/assets/<id>.<extension>` holds the original file.
-  Uplink verifies it before creating the note with a relative link. These are
-  separate commits. If the note fails, the file can remain on GitHub.
+  Uplink verifies it before creating the note with a relative link that shows
+  the original filename. These are separate commits. If the note fails, the file can remain on GitHub.
 
 Shared text and links over 1,000,000 UTF-8 bytes are rejected without truncation.
 The final Markdown note must also fit within that limit, including the source,
@@ -82,9 +82,12 @@ If a link fills the body or comment, Uplink wraps it in angle brackets so
 Markdown keeps trailing characters like `_` and `)` in the link. To preserve
 an indented code block, including URLs, start the field with four spaces or a tab.
 
-The editor shows the original filename, but Uplink leaves it out of queue
-records and repository paths. For files labeled JPEG, PNG or HEIC, Uplink uses
-the image format it recognizes for the link extension. Unrecognized images are
+The note links to a file by the name shown in the editor, or as **Open PDF** or
+similar if there is no name. That name stays in Git history. Repository paths
+use the capture ID instead.
+
+For files labeled JPEG, PNG or HEIC, Uplink uses the image format it recognizes
+for the link extension. Unrecognized images are
 saved as ordinary files and may not open in an image viewer. Missing or unusual
 file extensions become `.bin`.
 Some formats download when you follow the link.

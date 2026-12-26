@@ -477,7 +477,8 @@ should save as an ordinary file. Uplink does not check for image corruption.
 Confirm errors for an empty file, a folder, mixed text and files, and full storage.
 Attach a CSV with a BOM, quotes and CRLF, a ZIP, a .txt file and an extensionless
 file through Files and the share sheet. Verify exact bytes after offline recovery,
-a safe ID-based link and no original filename. Confirm selected text remains a
+an ID-based path and the original filename as the link text. Open links to names
+with brackets, `_`, `$` and `%%` in GitHub and Obsidian. Confirm selected text remains a
 note and a web link with an image preview remains a link.
 Queue offline, terminate, reopen and reconnect. Interrupt after each GitHub write.
 Check that a retry reuses both paths, restores a missing file and stops on a
