@@ -109,8 +109,7 @@ extension ShareInput {
   ) async throws -> Capture {
     // A shared page may include a preview image, even on a separate provider.
     if var link = try await webLink(providers) {
-      link.sharedText =
-        try await text(providers, beside: link.sourceURL, fallback: fallback) ?? ""
+      link.sharedText = try await text(providers, beside: link.sourceURL, fallback: fallback) ?? ""
       return link
     }
     try Task.checkCancellation()

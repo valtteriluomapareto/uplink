@@ -249,7 +249,7 @@ check the note. A link shared alone should show no title field.
 
 Edit a shared URL, remove private parameters in review and simulate a local
 queue failure. Expect one actionable VoiceOver announcement and a selectable
-cleaned source. Copy Markdown should paste only the visible body and comment,
+cleaned source. Copy Markdown should paste only the visible text and comment,
 including code indentation. Paste locally, check that Universal Clipboard does
 not offer it on a second device, and verify expiry after two minutes. Repeat
 with a new copy from another app before expiry. The newer item must survive.
@@ -412,7 +412,8 @@ during discovery and check that late results do not reopen the picker. Try an
 interrupted save, verify its displayed path, and retry without creating a duplicate.
 
 In History, confirm that saved and unsent captures show no path, and that touch
-and hold and the VoiceOver action **Copy path** copy the note’s path.
+and hold and the VoiceOver action **Copy path** copy the note’s path. Where a
+path is visible, check that its text can still be selected.
 After a conflict, verify the original paths in the editor and History. Dismiss
 the editor, relaunch and confirm that no automatic retry runs. Move the asset
 aside but leave a conflicting note. **Check and retry** should write nothing.

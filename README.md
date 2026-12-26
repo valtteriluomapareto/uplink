@@ -219,7 +219,7 @@ shows both paths if either file may already be there. Uplink never overwrites a 
 file. If a conflict persists, retry manually after repairing the file.
 
 During recovery, the editor may offer **Copy Markdown** for text and links.
-It copies the visible body and comment without the extra link brackets.
+It copies the visible text, link and comment without the extra link brackets.
 Paste it on this iPhone within two minutes. If you edited the body, copy
 the displayed source URL separately after pasting. Text you select and copy
 yourself uses the normal system clipboard.
