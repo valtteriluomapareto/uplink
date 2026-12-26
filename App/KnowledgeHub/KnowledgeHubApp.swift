@@ -2,7 +2,10 @@ import SwiftUI
 
 @main
 struct KnowledgeHubApp: App {
-  init() { UploadActivity.shared.register() }
+  init() {
+    UploadActivity.shared.register()
+    ShareRefresh.register()
+  }
 
   private let previewPrivacy = PreviewPrivacy()
 

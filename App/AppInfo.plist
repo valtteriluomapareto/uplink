@@ -5,10 +5,12 @@
   <key>BGTaskSchedulerPermittedIdentifiers</key>
   <array>
     <string>$(PRODUCT_BUNDLE_IDENTIFIER).upload.*</string>
+    <string>$(PRODUCT_BUNDLE_IDENTIFIER).shared-files</string>
   </array>
   <key>UIBackgroundModes</key>
   <array>
     <string>processing</string>
+    <string>fetch</string>
   </array>
   <key>ITSAppUsesNonExemptEncryption</key>
   <false/>

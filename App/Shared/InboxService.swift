@@ -43,7 +43,7 @@ struct RepositoryChoices: Sendable {
 
 /// One setup session per settings flow. Only Connect persists the pending token.
 actor InboxService {
-  static let shared = InboxService()
+  static let shared = InboxService(scheduleRefresh: ShareRefresh.schedule)
   private static var container: URL? {
     FileManager.default.containerURL(
       forSecurityApplicationGroupIdentifier: "group.dev.valtteriluoma.knowledgehub"
@@ -80,14 +80,16 @@ actor InboxService {
   private var pendingActivation = false
   private let keychain: any AccountStore
   private let client: GitHubClient
+  private let scheduleRefresh: @Sendable () -> Void
   private weak var discovery: DiscoveryAttempt?
 
   init(
     keychain: any AccountStore = AccountKeychain.shared, client: GitHubClient = GitHubClient(),
     queue: CaptureQueue? = InboxService.sharedQueue,
     fromExtension: Bool = Bundle.main.bundleURL.pathExtension == "appex",
-    demo: DemoInbox? = nil
+    demo: DemoInbox? = nil, scheduleRefresh: @escaping @Sendable () -> Void = {}
   ) {
+    self.scheduleRefresh = scheduleRefresh
     self.demo = demo
     self.queue = demo?.queue ?? queue
     self.fromExtension = fromExtension
@@ -163,10 +165,14 @@ actor InboxService {
   func submit(_ note: InboxNote, recheck: Bool) async -> SaveOutcome {
     guard let queue else { return .failed(.storage) }
     if !recheck {
-      do { try queue.enqueue(note) } catch { return .failed(.storage) }
+      let sharedFile = fromExtension && demo == nil && note.attachment != nil
+      do { try queue.enqueue(note, sharedFile: sharedFile) } catch { return .failed(.storage) }
+      if sharedFile { scheduleRefresh() }
     }
-    // Keep large Base64 and JSON buffers out of the memory-constrained share process.
-    if fromExtension, note.attachment?.info.requiresApp == true { return .queued }
+    // First show the durable receipt. The editor starts the transfer from there.
+    if fromExtension, note.attachment?.info.requiresApp == true, !recheck || demo != nil {
+      return .queued
+    }
     return await deliver(note.id)
   }
 
@@ -181,10 +187,12 @@ actor InboxService {
     }
     var ids: [UUID] = []
     for note in notes {
-      do { try queue.enqueue(note) } catch { break }
+      do { try queue.enqueue(note, sharedFile: fromExtension && demo == nil) } catch { break }
       ids.append(note.id)
     }
-    if !fromExtension {
+    if fromExtension {
+      if demo == nil && !ids.isEmpty { scheduleRefresh() }
+    } else {
       for id in ids {
         if let demo {
           _ = try? demo.save(id)
@@ -260,6 +268,59 @@ actor InboxService {
     return await queue.deliver(id, client: client, trigger: trigger) { [keychain] in
       try await keychain.read()
     }
+  }
+
+  /// A refresh owns only its own attempts. Never join or cancel a foreground upload.
+  func refreshSharedFiles() async -> Bool {
+    guard !fromExtension, demo == nil, !Task.isCancelled, let snapshot = try? snapshot()
+    else { return false }
+    let now = Date()
+    let pending = snapshot.entries.reversed().filter {
+      $0.sharedFile == true && $0.isDue(at: .distantFuture)
+    }
+    let due = pending.filter { $0.isDue(at: now) && uploads[$0.id] == nil }
+    // A single request can cover multiple selections. If an owner renewed its
+    // lease or iOS interrupts the pass, give the remaining work another chance.
+    let complete = await sendSharedFiles(due.map(\.id))
+    if due.count < pending.count || Task.isCancelled || (!complete && transferring > 0) {
+      scheduleRefresh()
+    }
+    return complete && !snapshot.hasUnreadable
+  }
+
+  /// Structured children stop with Share or the refresh deadline. A concurrent app
+  /// scan must win the same on-disk claim before either process can send a request.
+  @discardableResult
+  func sendSharedFiles(
+    _ ids: [UUID], report: @MainActor @Sendable (QueueEntry) -> Void = { _ in }
+  ) async -> Bool {
+    guard demo == nil, let queue else { return false }
+    if ids.isEmpty { return true }
+    guard transferring < 2 else { return false }
+    return await withTaskGroup(of: QueueEntry?.self) { group in
+      var pending = ids.makeIterator()
+      for _ in 0..<(2 - transferring) {
+        guard let id = pending.next() else { break }
+        group.addTask { await self.sendSharedFile(id, queue: queue) }
+      }
+      var complete = true
+      for await item in group {
+        if let item { await report(item) }
+        if item?.state != .saved { complete = false }
+        if !Task.isCancelled, let id = pending.next() {
+          group.addTask { await self.sendSharedFile(id, queue: queue) }
+        }
+      }
+      return complete && !Task.isCancelled
+    }
+  }
+
+  private func sendSharedFile(_ id: UUID, queue: CaptureQueue) async -> QueueEntry? {
+    guard !Task.isCancelled, transferring < 2, uploads[id] == nil,
+      let entry = try? queue.entry(id), entry.sharedFile == true
+    else { return nil }
+    _ = await transfer(id, queue: queue, trigger: .scheduled, client: client)
+    return try? queue.entry(id)
   }
 
   func entry(_ id: UUID) throws -> QueueEntry {

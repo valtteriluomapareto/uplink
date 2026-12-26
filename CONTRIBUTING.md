@@ -63,7 +63,7 @@ scripts/hub.sh shot --fixture history-mixed
 | **saved** | Confirmed save through a simulated GitHub receipt |
 | **history-mixed** | Queued, unconfirmed and saved entries in descending time order |
 | **repository-picker** | Two private repositories, neither selected |
-| **attachment-large** | Shared editor with a generated 2.4 MB PDF and Queue on iPhone |
+| **attachment-large** | Shared editor with a generated 2.4 MB PDF |
 | **save-unconfirmed** | Lost GitHub response, one pending note and Check and retry |
 
 Launch and shot each restart the app with a fresh run ID. They clear only the
@@ -351,7 +351,10 @@ recovery-only Copy Markdown. Only the app manages repository setup.
   restart or lost acknowledgement, check the original file before any new create.
   The app uses continued processing on iOS 26 and finite background time on iOS 18.
   Keep redirect blocking and the per-request Keychain checks on the existing sessions.
-  The share extension queues batches for the app and never schedules background tasks.
+  Share uploads queued files immediately using the same two-transfer limit.
+  It also submits a coalesced app refresh for live shared attachments. Only
+  the app registers the handler. It must honor leases and backoff, ignore
+  unrelated captures and leave unfinished work recoverable on expiration.
 - The app rechecks repository ID, private visibility and default branch before writes.
   It cannot guard against changes made by the repository owner after the check.
   A note including metadata may use up to 1,000,000 UTF-8 bytes for inline verification.
@@ -440,7 +443,12 @@ from GitHub and Obsidian. Try the same filename twice and check for distinct pat
 Select three files in each picker and share them together from Files. Check that
 a failed import leaves the old selection unchanged. Remove one file in the app,
 review a sensitive link, then check the same reviewed text on both notes.
-Try 10 files and an over-limit selection. Confirm Share waits for the app.
+Try 10 files and an over-limit selection. Leave Uplink closed, tap Save to
+GitHub in Share and wait for confirmation. Verify all notes and files on
+GitHub. Repeat with Done during a transfer. Exercise the shared-files refresh
+and expiration handlers on a signed device. Check that retries verify existing
+assets first. With Background App Refresh off, verify Share can still save
+and that reopening Uplink recovers any unfinished work.
 Under a slow connection, check that only two files upload at once and that
 discarding a waiting file prevents its upload. Compare bytes and check that
 each completed capture has one note and one asset.
@@ -457,8 +465,8 @@ still appears. Check disconnected History in the app. After connecting, share th
 file again and verify normal staging.
 
 Test 999,999, 1,000,000 and 1,000,001 bytes, then 9,999,999, 10,000,000 and
-10,000,001 bytes. Check extension memory at the cap and that large uploads wait for
-the app. During a slow queued upload, open Settings and return. Repeat with
+10,000,001 bytes. Check extension memory at the cap and confirm a large file
+can finish in the share sheet. During a slow queued upload, open Settings and return. Repeat with
 Control Center and brief backgrounding. Check for one attachment upload, one
 note and a saved receipt. Also check recovery after iOS suspends the app.
 Interrupt a large upload on a slow connection and retry on Wi-Fi.

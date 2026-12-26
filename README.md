@@ -117,8 +117,7 @@ files in the editor keeps your text and comment.
 
 | Where you start | Size per file | What to do |
 | --- | --- | --- |
-| Share sheet, single file | Up to 1 MB | Tap **Save to GitHub**. |
-| Share sheet, larger file or batch | Up to 10 MB | Tap **Queue on iPhone**, then open Uplink to start uploading. |
+| Share sheet, one file or a batch | Up to 10 MB | Tap **Save to GitHub**. Keep the sheet open for immediate upload. |
 | Uplink | Up to 10 MB | Tap **Save to GitHub**. |
 | Uplink | Over 10 MB through 40 MB | Turn on **Settings → Allow large attachments**, then use the paperclip and **Save to GitHub**. |
 
@@ -141,7 +140,16 @@ Large files increase repository size, and repository rules may set a lower limit
 
 ### Background uploads
 
-You can switch apps during an upload. On **iOS 26 or later**, when the system
+**From Share**, Uplink starts uploading while the sheet is open. For a batch
+or a file over 1 MB, you can tap **Done** once the files are queued on your
+iPhone. This can interrupt the current attempt. Uplink requests a background
+refresh for unfinished shared files, so they can finish without you opening
+the app. iOS chooses when to run it and may skip it. The phone must be
+unlocked and online. If you need the files right away, wait for **Saved to
+GitHub** in Share or open Uplink and check **History**. Share does not start
+a Live Activity. In the local demo, open Uplink to finish queued saves.
+
+**From Uplink**, you can switch apps during an upload. On **iOS 26 or later**, when the system
 grants extended background time, a Live Activity shows progress and the number
 of captures saved. It omits filenames, text and destination details. Cancelling
 the activity stops the current attempt. Unfinished captures stay on this iPhone
@@ -155,8 +163,8 @@ to resume, then check History for **Saved**.
 
 ## Offline saves
 
-Unsaved edits are temporary. Before closing, tap **Save to GitHub** or, for
-shared batches and files over 1 MB, **Queue on iPhone**. Wait for confirmation.
+Unsaved edits are temporary. Tap **Save to GitHub** and wait for confirmation
+before closing.
 
 **Queued on this iPhone** means Uplink has stored the note, any attachment
 and the original destination locally. **Your iPhone may hold the only copy.**
@@ -172,7 +180,7 @@ a queued capture without discarding it.
 
 Uplink retries temporary failures while active. Opening Settings or leaving
 the app pauses new queue scans. Uploads already scheduled for a batch can
-continue. Going online alone won’t wake a closed app.
+continue. Going online alone doesn’t guarantee a background refresh.
 
 Reopening Uplink or closing Settings respects the next retry time. After a
 GitHub rate limit, Uplink waits a minute before retrying. An interrupted

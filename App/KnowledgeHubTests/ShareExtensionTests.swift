@@ -29,6 +29,8 @@ struct ShareExtensionTests {
     #expect(permitted?.contains(identifier + ".upload.*") == true)
     let modes = app.infoDictionary?["UIBackgroundModes"] as? [String]
     #expect(modes?.contains("processing") == true)
+    #expect(modes?.contains("fetch") == true)
+    #expect(permitted?.contains(identifier + ".shared-files") == true)
     #expect(share.bundleIdentifier == identifier + ".share")
     for key in ["CFBundleVersion", "CFBundleShortVersionString"] {
       let value = try #require(app.infoDictionary?[key] as? String)

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import Synchronization
 @testable import KnowledgeHub
 @testable import KnowledgeHubCore
 
@@ -213,5 +214,172 @@ extension UploadLifetimeTests {
     #expect(progress.completed == 200)
     #expect(progress.total == 2)
     #expect(progress.saved == 2)
+  }
+}
+
+extension UploadLifetimeTests {
+  @MainActor @Test(.timeLimit(.minutes(1)), arguments: [1, 3])
+  func shareSavesLargeFilesWithoutOpeningApp(count: Int) async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let queue = CaptureQueue(directory: dir)
+    let fixture = UploadFixture()
+    fixture.release.continuation.finish()
+    let file = dir.appending(path: "synthetic.csv")
+    try fixture.bytes.write(to: file)
+    let files = try (0..<count).map { _ in try queue.stage(file, as: .file) }
+    let service = InboxService(
+      keychain: fixture, client: GitHubClient { try await fixture.respond($0) },
+      queue: queue, fromExtension: true)
+    let editor = CaptureEditor(draft: Capture(attachments: files), service: service)
+    await editor.refresh()
+    await editor.save()
+    guard case .finished(.saved) = editor.session.state else {
+      Issue.record("Share did not finish the upload")
+      return
+    }
+    #expect(await fixture.assetWrites == count)
+    #expect(await fixture.noteWrites == count)
+    #expect(try queue.entries().count { $0.state == .saved } == count)
+  }
+}
+
+extension UploadLifetimeTests {
+  @MainActor @Test(.timeLimit(.minutes(1)))
+  func closingShareRecoversInterruptedBatchWithoutDuplicateWrites() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let queue = CaptureQueue(directory: dir)
+    let fixture = UploadFixture()
+    defer { fixture.release.continuation.finish() }
+    let file = dir.appending(path: "synthetic.csv")
+    try fixture.bytes.write(to: file)
+    let files = try (0..<3).map { _ in try queue.stage(file, as: .file) }
+    let requests = Mutex(0)
+    let client = GitHubClient { try await fixture.respond($0) }
+    let service = InboxService(
+      keychain: fixture, client: client, queue: queue, fromExtension: true,
+      scheduleRefresh: { requests.withLock { $0 += 1 } })
+    let editor = CaptureEditor(draft: Capture(attachments: files), service: service)
+    await editor.refresh()
+    let saving = Task { await editor.save() }
+    var events = fixture.started.stream.makeAsyncIterator()
+    _ = await events.next()
+    _ = await events.next()
+    #expect(requests.withLock { $0 } == 1)
+    #expect(try queue.entries().count { $0.sharedFile == true } == 3)
+    #expect(await fixture.assetWrites == 2)
+    #expect(editor.session.sendingFiles)
+    #expect(!editor.protectShareDraft)
+    editor.endShare()
+    fixture.release.continuation.finish()
+    await saving.value
+    #expect(await fixture.noteWrites == 0)
+    #expect(!editor.session.sendingFiles)
+    let entries = try queue.entries()
+    #expect(entries.count { $0.state == .queued } == 1)
+    #expect(entries.count { $0.state == .unconfirmed } == 2)
+    for item in entries {
+      var pending = try queue.read(item.id)
+      pending.nextAttempt = .distantPast
+      try queue.write(pending)
+    }
+    let app = InboxService(keychain: fixture, client: client, queue: CaptureQueue(directory: dir))
+    #expect(await app.refreshSharedFiles())
+    #expect(await app.refreshSharedFiles())
+    #expect(await fixture.assetWrites == 3)
+    #expect(await fixture.noteWrites == 3)
+    #expect(try queue.entries().allSatisfy { $0.state == .saved && $0.sharedFile == nil })
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func refreshExpirationLeavesForegroundOwnerAndUnrelatedCapturesAlone() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let queue = CaptureQueue(directory: dir)
+    let foreground = UploadFixture()
+    let background = UploadFixture()
+    defer {
+      foreground.release.continuation.finish()
+      background.release.continuation.finish()
+    }
+    let file = dir.appending(path: "synthetic.csv")
+    try foreground.bytes.write(to: file)
+    func enqueue(shared: Bool = true) throws -> UUID {
+      let note = try InboxNote(
+        capture: Capture(attachment: try queue.stage(file, as: .file)), repository: repo)
+      try queue.enqueue(note, sharedFile: shared)
+      return note.id
+    }
+    let normal = try enqueue(shared: false)
+    let held = try enqueue()
+    let work = try enqueue()
+    let paused = try enqueue()
+    let claim = try #require(try queue.claim(paused, now: Date()))
+    #expect(try queue.finish(claim, outcome: .failed(.authentication)))
+    let deferred = try enqueue()
+    var later = try queue.read(deferred)
+    later.nextAttempt = .distantFuture
+    try queue.write(later)
+    let app = InboxService(
+      keychain: foreground,
+      client: GitHubClient { request in
+        if request.url?.path.contains(held.uuidString.lowercased()) == true {
+          return try await foreground.respond(request)
+        }
+        return try await background.respond(request)
+      }, queue: queue)
+    let saving = Task { await app.deliver(held) }
+    for await _ in foreground.started.stream { break }
+    let refreshing = Task { await app.refreshSharedFiles() }
+    for await _ in background.started.stream { break }
+    refreshing.cancel()
+    background.release.continuation.finish()
+    #expect(await !refreshing.value)
+    #expect(try queue.entry(work).state == .unconfirmed)
+    #expect(try queue.entry(held).state == .uploading)
+    #expect(try queue.entry(normal).attempts == 0)
+    #expect(try queue.entry(deferred).attempts == 0)
+    #expect(try queue.entry(paused).attempts == 1)
+    foreground.release.continuation.finish()
+    _ = await saving.value
+    #expect(try queue.entry(held).state == .saved)
+    #expect(await foreground.noteWrites == 1)
+    #expect(await background.noteWrites == 0)
+  }
+}
+
+extension UploadLifetimeTests {
+  @Test(.timeLimit(.minutes(1)))
+  func refreshDrainsCoalescedSelectionsDespiteUnreadableReceipt() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let queue = CaptureQueue(directory: dir)
+    let fixture = UploadFixture()
+    fixture.release.continuation.finish()
+    let file = dir.appending(path: "synthetic.csv")
+    try Data([1]).write(to: file)
+    let count = Capture.maximumFiles + 1
+    for _ in 0..<count {
+      let note = try InboxNote(
+        capture: Capture(attachment: try queue.stage(file, as: .file)), repository: repo)
+      try queue.enqueue(note, sharedFile: true)
+    }
+    try Data([0]).write(to: dir.appending(path: UUID().uuidString + ".plist"))
+    let app = InboxService(
+      keychain: fixture,
+      client: GitHubClient { request in
+        if request.httpMethod == "GET", request.url?.path.contains("/inbox/assets/") == true {
+          return .init(status: 200, data: Data([1]))
+        }
+        return try await fixture.respond(request)
+      }, queue: queue)
+    #expect(await !app.refreshSharedFiles())
+    #expect(await fixture.noteWrites == count)
+    #expect(try queue.entries().count { $0.state == .saved } == count)
   }
 }

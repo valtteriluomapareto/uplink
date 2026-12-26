@@ -101,7 +101,30 @@ final class SaveSession {
     if let outcome = entry.presentedOutcome { state = .finished(outcome) }
   }
 
+  private var shareUpload: Task<Void, Never>?
+  var sendingFiles: Bool { shareUpload != nil }
+
+  func sendSharedFiles(_ ids: [UUID], service: InboxService) async {
+    guard !Task.isCancelled, shareUpload == nil else { return }
+    let task = Task {
+      _ = await service.sendSharedFiles(ids) { [weak self] item in
+        self?.reconcile(item)
+      }
+    }
+    shareUpload = task
+    defer { shareUpload = nil }
+    await withTaskCancellationHandler {
+      await task.value
+    } onCancel: {
+      task.cancel()
+    }
+    if !task.isCancelled, case .finished(let result) = state {
+      announcement = ResultAnnouncement(save: result)
+    }
+  }
+
   func cancel() {
+    shareUpload?.cancel()
     guard state == .saving else { return }
     active?.cancel()
   }

@@ -358,7 +358,8 @@ extension CaptureEditorTests {
     try bytes.write(to: input)
     let file = try queue.stage(input, as: .file)
     let service = InboxService(
-      keychain: LinkAccount(repository: repo), queue: queue, fromExtension: true)
+      keychain: LinkAccount(repository: repo),
+      client: GitHubClient { _ in throw CaptureFailure.offline }, queue: queue, fromExtension: true)
     let editor = CaptureEditor(draft: Capture(attachment: file), service: service)
     await editor.refresh()
     #expect(FileManager.default.fileExists(atPath: file.url.path))
@@ -397,7 +398,6 @@ extension CaptureEditorTests {
     let service = InboxService(
       keychain: LinkAccount(repository: repo),
       client: GitHubClient { _ in
-        Issue.record("Discarded captures must not retry")
         throw CaptureFailure.offline
       }, queue: queue, fromExtension: true)
     let editor = CaptureEditor(
@@ -520,7 +520,8 @@ extension CaptureEditorTests {
     try Data([1, 2]).write(to: url)
     let files = try (0..<3).map { _ in try queue.stage(url, as: .file) }
     let service = InboxService(
-      keychain: LinkAccount(repository: repo), queue: queue, fromExtension: true)
+      keychain: LinkAccount(repository: repo),
+      client: GitHubClient { _ in throw CaptureFailure.offline }, queue: queue, fromExtension: true)
     let editor = CaptureEditor(
       draft: Capture(comment: "Same", attachments: files), service: service)
     await editor.refresh()

@@ -43,7 +43,7 @@
       #expect(snapshot.counts == ["saved": 1])
     }
 
-    @Test func largeAttachmentSurvivesReopeningWithoutNetwork() async throws {
+    @Test func largeSharedAttachmentSurvivesOfflineAttempt() async throws {
       defer { try? FileManager.default.removeItem(at: root) }
       let run = try await FixtureRun.seed(.attachmentLarge, in: root)
       #expect(run.editor.canSave)
@@ -57,7 +57,8 @@
       #expect(items.map(\.state) == [.queued])
       let item = try #require(items.first)
       #expect(try Data(contentsOf: reopened.payload(item.id)) == bytes)
-      #expect(await run.transport.calls == 0)
+      #expect(item.reason == .offline)
+      #expect(await run.transport.calls == 1)
     }
 
     @Test func lostWriteAndUncertainReadMatchDisplayedSession() async throws {

@@ -119,7 +119,7 @@ extension CaptureInputTests {
     }
   }
 
-  @Test func largeFileWaitsForMainAppEvenAfterRetry() async throws {
+  @Test func largeFileQueuesBeforeTryingAndPausesWithoutCredentials() async throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -142,10 +142,11 @@ extension CaptureInputTests {
         throw CaptureFailure.offline
       }, queue: queue, fromExtension: true)
     #expect(await service.submit(note, recheck: false) == .queued)
-    #expect(await service.submit(note, recheck: true) == .queued)
+    #expect(await service.submit(note, recheck: true) == .failed(.unconfigured))
     let entries = try await service.entries()
     #expect(entries.map(\.id) == [note.id])
-    #expect(entries.first?.state == .queued)
+    #expect(entries.first?.state == .paused)
+    #expect(entries.first?.sharedFile == true)
     #expect(try Data(contentsOf: queue.payload(note.id)) == bytes)
     let app = InboxService(
       keychain: AccountKeychain(service: "test-\(UUID())"),
@@ -318,7 +319,7 @@ extension CaptureInputTests {
 }
 
 extension CaptureInputTests {
-  @Test func multipleSharedFilesAreQueuedInOrderWithoutNetwork() async throws {
+  @Test func multipleSharedFilesAreQueuedInOrderBeforeDelivery() async throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -339,7 +340,7 @@ extension CaptureInputTests {
     }
     let service = InboxService(
       client: GitHubClient { _ in
-        Issue.record("Batch should wait for the app")
+        Issue.record("Enqueue should not send any requests")
         throw CaptureFailure.offline
       }, queue: queue, fromExtension: true)
     var checks = 0

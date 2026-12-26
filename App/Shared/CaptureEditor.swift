@@ -114,7 +114,7 @@ final class CaptureEditor {
   var destination: Repository? { session.destination ?? repository }
 
   var canSave: Bool {
-    session.state == .ready && picking == nil && repository != nil
+    session.state == .ready && !session.sendingFiles && picking == nil && repository != nil
       && (draft.attachment != nil
         || !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
   }
@@ -187,12 +187,20 @@ final class CaptureEditor {
   private func submit(to repository: Repository) async {
     guard draft.attachments.count > 1 else {
       await session.save(draft, to: repository)
+      if service.fromExtension, service.demo == nil, draft.attachment?.info.requiresApp == true,
+        session.state == .finished(.queued), let note = session.note
+      {
+        await session.sendSharedFiles([note.id], service: service)
+      }
       return
     }
     let ids = await session.queueFiles(draft, to: repository, service: service)
     for id in ids { uploads.update(id, state: .queued) }
     if session.state == .ready, !ids.isEmpty {
       replaceAttachments(Array(draft.attachments.dropFirst(ids.count)))
+    }
+    if service.fromExtension, service.demo == nil, !ids.isEmpty {
+      await session.sendSharedFiles(ids, service: service)
     }
   }
 

@@ -17,7 +17,7 @@ struct CaptureView: View {
   private var sharing: Bool { close != nil }
   private var batch: Bool { editor.draft.attachments.count > 1 }
   private var queueOnly: Bool {
-    sharing && (batch || editor.draft.attachment?.info.requiresApp == true)
+    demo && sharing && (batch || editor.draft.attachment?.info.requiresApp == true)
   }
   private var saving: Bool { editor.session.state == .saving }
 
@@ -85,7 +85,7 @@ struct CaptureView: View {
                     copyButton
                   }.padding(.top, 16)
                 }
-              case .finished(.queued) where batch: batchReceipt
+              case .finished(.queued) where batch || editor.session.sendingFiles: batchReceipt
               case .finished(.saved): receipt
               case .finished(let outcome) where demo: demoRecovery(queued: outcome == .queued)
               case .finished(.conflict): conflict
@@ -272,16 +272,12 @@ struct CaptureView: View {
             }
           }
         }.hubPanel()
-        if batch && sharing {
-          Label("Open Uplink after queuing to finish saving these files.", systemImage: "clock")
+        if queueOnly {
+          Label("Open Uplink to finish saving locally.", systemImage: "clock")
             .font(.subheadline).foregroundStyle(Hub.warning)
-        } else if queueOnly {
-          Label(
-            demo
-              ? "Open Uplink to finish saving this file locally."
-              : "Open Uplink after queuing to upload the file.", systemImage: "clock"
-          )
-          .font(.subheadline).foregroundStyle(Hub.warning)
+        } else if sharing && (batch || editor.draft.attachment?.info.requiresApp == true) {
+          Label("Keep this sheet open for immediate upload.", systemImage: "arrow.up.circle")
+            .font(.subheadline).foregroundStyle(Hub.muted)
         }
       }
       if let source = editor.draft.sourceURL {
@@ -350,8 +346,10 @@ struct CaptureView: View {
   @ViewBuilder private var saveError: some View {
     if let failure = editor.session.lastError, !saving, editing == nil {
       if editor.session.queuedFileCount > 0 {
-        Text("Some files were queued. Only the remaining files are shown.")
-          .font(.subheadline)
+        Text(
+          "Some files were queued separately. Check them in History. Only the remaining files are shown."
+        )
+        .font(.subheadline)
       }
       Label(
         failure.inlineMessage,
@@ -462,16 +460,26 @@ struct CaptureView: View {
       Image(systemName: "tray.and.arrow.down").font(.largeTitle)
       let saved = editor.session.savedFiles.count
       let total = editor.session.queuedFileCount
-      Text(saved == 0 ? "Queued \(total) files" : "\(saved) of \(total) files saved")
-        .font(.title.bold()).accessibilityAddTraits(.isHeader)
-      if !sharing {
-        ProgressView(value: Double(saved), total: Double(total)).tint(Hub.ink)
+      if editor.session.sendingFiles {
+        Text(batch ? "\(saved) of \(total) files saved" : "Uploading file")
+          .font(.title.bold()).accessibilityAddTraits(.isHeader)
+        ProgressView().tint(Hub.ink)
+        Text(
+          "Queued on this iPhone. Tap Done to close. Uploads may pause until iOS runs a background refresh or you open Uplink."
+        )
+        .foregroundStyle(Hub.muted)
+      } else {
+        Text(saved == 0 ? "Queued \(total) files" : "\(saved) of \(total) files saved")
+          .font(.title.bold()).accessibilityAddTraits(.isHeader)
+        if !sharing {
+          ProgressView(value: Double(saved), total: Double(total)).tint(Hub.ink)
+        }
+        Text(
+          sharing && demo
+            ? "Open Uplink to finish saving locally."
+            : "Check each file’s progress in History. If saving stops, reopen Uplink."
+        ).foregroundStyle(Hub.muted)
       }
-      Text(
-        sharing
-          ? "Open Uplink to finish saving. Check each file in History."
-          : "Check each file’s progress in History. If saving stops, reopen Uplink."
-      ).foregroundStyle(Hub.muted)
       if let history {
         Button("View History", action: history).font(.headline).frame(minHeight: 44)
       }
