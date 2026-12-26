@@ -25,27 +25,30 @@ public struct CaptureSummary: Codable, Equatable, Sendable {
       let target = "](\(attachment.relativePath(id)))"
       guard first.hasSuffix(target) else { return nil }
       // Drop bytes. A combining mark at the start of the name merges with the bracket.
-      let label = first.utf8.dropFirst().dropLast(target.utf8.count)
-      name = Self.unescaped(String(decoding: label, as: UTF8.self))
+      let link = first.utf8.dropFirst().dropLast(target.utf8.count)
+      let label = Self.unescaped(String(decoding: link, as: UTF8.self))
+      // Notes without a filename, including all from version 1.0, have a generic label.
+      let unnamed = label == "Open \(attachment.label)"
+      name = unnamed ? attachment.label : label
       switch attachment.kind {
       case .jpeg, .png, .heic:
         kind = .photo
         detail = "Photo"
       case .pdf, .file:
         kind = .file
-        detail = attachment.label
+        detail = unnamed ? nil : attachment.label
       }
     } else {
       let field = "source_url: \""
       let header = String(decoding: note[..<divider.lowerBound], as: UTF8.self)
       let source = header.split(separator: "\n").first { $0.hasPrefix(field) }
-      let site = source.map { Self.shortened(String($0.dropFirst(field.count).prefix(limit))) }
+      let site = Self.shortened(String((source ?? "").dropFirst(field.count).prefix(limit)))
       // Standalone links are stored as <link>.
       let inner = first.hasPrefix("<") ? String(first.dropFirst().dropLast()) : ""
       let isLink = (try? Capture.standaloneLink(inner)) != nil
       name = isLink ? inner : first
-      kind = isLink || site != nil ? .link : .text
-      detail = site == Self.shortened(name) ? nil : site
+      kind = isLink || source != nil ? .link : .text
+      detail = site.isEmpty || site == Self.shortened(name) ? nil : site
     }
     let short = Self.shortened(name)
     guard !short.isEmpty else { return nil }
@@ -55,7 +58,7 @@ public struct CaptureSummary: Codable, Equatable, Sendable {
   /// Keep only the host of each web address. Without one, drop the address.
   private static func shortened(_ text: String) -> String {
     text.replacingOccurrences(
-      of: #"[a-z][a-z0-9+.-]{0,30}://(?:[^\s/?#]*@)?([^\s/?#<>":]*)\S*"#, with: "$1",
+      of: #"[a-z][a-z0-9+.-]{0,30}://(?:[^\s/?#]*@)?([\w.-]*)\S*"#, with: "$1",
       options: [.regularExpression, .caseInsensitive]
     ).trimmingCharacters(in: .whitespaces)
   }

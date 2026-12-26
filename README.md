@@ -267,7 +267,7 @@ pending captures in protected App Group storage excluded from backups. Once
 GitHub confirms a save, Uplink replaces the local body and file with a receipt
 containing the ID, time, destination and the lines that identify the capture in
 History. These can include a page title, site name, filename or the first line
-of a text. Receipts stay after you disconnect or change repository, until you
+of shared or typed text. Receipts stay after you disconnect or change repository, until you
 clear them. They use the same protected storage, excluded from backups.
 
 - **Disconnect** removes the token from this iPhone and keeps pending captures.

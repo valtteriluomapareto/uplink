@@ -34,6 +34,7 @@ struct CaptureSummaryTests {
     ("---\ntitle: x", "---"),
     ("HTTPS://me:pw@example.org/a?token=1 or app://open?x=1 now", "example.org or open now"),
     ("Broken https://?token=1", "Broken"),
+    ("Broken https://example.org&token=1", "Broken example.org"),
     (String(repeating: "🚲", count: 5_000), String(repeating: "🚲", count: 100) + "…"),
   ])
   func textShowsItsFirstLineWithoutAddresses(text: String, title: String) throws {
@@ -66,5 +67,12 @@ struct CaptureSummaryTests {
     #expect(result?.kind == .file)
     #expect(result?.title == name)
     #expect(result?.detail == "CSV")
+
+    // Version 1.0 stored a generic label instead of the name.
+    let id = UUID()
+    let old = Data("---\nid: \"1\"\n---\n\n[Open CSV](\(file.info.relativePath(id)))\n".utf8)
+    let unnamed = CaptureSummary(note: old, id: id, attachment: file.info)
+    #expect(unnamed?.title == "CSV")
+    #expect(unnamed?.detail == nil)
   }
 }
