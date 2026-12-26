@@ -124,7 +124,7 @@ no remote commits. No account or token is needed to try it.
    Tap **Save to demo inbox**. Open **History** (clock) and tap **View Markdown**.
 3. In Files, share a sample document with **Uplink**, using **More** if needed.
    Add a comment and save. For a 2 MB file, tap **Queue on iPhone** and open
-   Uplink to finish the local save. Check the attachment path in History.
+   Uplink to finish the local save. Check the file link in **History → View Markdown**.
 4. In Settings, enable **Simulate offline**. Close Settings, tap **New capture**
    if needed and save a short note. Check the queued entry in History. Disable
    **Simulate offline**, close Settings and check that the note becomes saved.

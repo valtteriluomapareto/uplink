@@ -12,6 +12,38 @@ struct CaptureInputTests {
       [NSItemProvider(object: "Title" as NSString), NSItemProvider(object: source as NSURL)])
     #expect(input.sourceURL == source)
     #expect(input.text == source.absoluteString)
+    #expect(input.sharedText == "Title")
+  }
+
+  @Test func linkKeepsHostTextUnlessItRepeatsTheURL() async throws {
+    let source = try #require(URL(string: "https://example.org/bike"))
+    let link = NSItemProvider(object: source as NSURL)
+    #expect(try await ShareInput.capture([link]).sharedText.isEmpty)
+    #expect(try await ShareInput.capture([link], fallback: "Page title").sharedText == "Page title")
+    let repeated = NSItemProvider(object: " \(source.absoluteString)\n" as NSString)
+    #expect(try await ShareInput.capture([link, repeated]).sharedText.isEmpty)
+    #expect(
+      try await ShareInput.capture([repeated, link], fallback: "Page title").sharedText
+        == "Page title")
+    let selected = NSItemProvider(object: "Selected" as NSString)
+    #expect(
+      try await ShareInput.capture([link, selected], fallback: "Page title").sharedText
+        == "Selected")
+  }
+
+  @Test func linkNeverReadsADocumentOrLocalPath() async throws {
+    let source = try #require(URL(string: "https://example.org/bike"))
+    let link = NSItemProvider(object: source as NSURL)
+    let document = NSItemProvider(object: "Private contents" as NSString)
+    document.suggestedName = "Notes.txt"
+    let input = try await ShareInput.capture([link, document], fallback: "file:///tmp/Notes.txt")
+    #expect(input.sourceURL == source)
+    #expect(input.sharedText.isEmpty)
+    let broken = NSItemProvider()
+    broken.registerItem(forTypeIdentifier: UTType.plainText.identifier) { done, _, _ in
+      done?(nil, CocoaError(.fileReadCorruptFile))
+    }
+    #expect(try await ShareInput.capture([link, broken]).sharedText.isEmpty)
   }
 
   @Test func webLinkTakesPriorityOverPreviewImage() async throws {

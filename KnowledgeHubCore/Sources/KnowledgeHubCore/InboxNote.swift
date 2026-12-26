@@ -91,8 +91,10 @@ public struct InboxNote: Sendable {
       lines.append("source_url: \(quoted)")
     }
     lines += ["category: null", "---", ""]
-    if let info = attachment?.info {
-      lines += ["[Open \(info.label)](\(info.relativePath(id)))", ""]
+    if let attachment {
+      let name = Self.linkLabel(attachment.displayName)
+      let label = name.isEmpty ? "Open \(attachment.info.label)" : name
+      lines += ["[\(label)](\(attachment.info.relativePath(id)))", ""]
     }
     for field in capture.markdownFields {
       // GFM can truncate trailing punctuation in bare links. Keep indented code literal.
@@ -106,6 +108,29 @@ public struct InboxNote: Sendable {
     // Keep retry verification within GitHub's inline Contents API response limit.
     guard bytes.count <= Self.maximumBytes else { throw CaptureFailure.tooLarge }
   }
+
+  /// Keep the name on one line and escape what could end the link or format its label.
+  /// Compare scalars. A combining mark would otherwise hide a bracket inside one Character.
+  static func linkLabel(_ name: String) -> String {
+    let visible = name.unicodeScalars.map { scalar -> Unicode.Scalar in
+      switch scalar.properties.generalCategory {
+      case .control, .lineSeparator, .paragraphSeparator: " "
+      default: scalar.properties.isBidiControl ? " " : scalar
+      }
+    }
+    func isWord(_ index: Int) -> Bool {
+      visible.indices.contains(index)
+        && (visible[index].properties.isAlphabetic || visible[index].properties.numericType != nil)
+    }
+    var label = String.UnicodeScalarView()
+    for (index, scalar) in visible.enumerated() {
+      // An underscore inside a word is literal. Leave names like IMG_1234 searchable.
+      let emphasis = scalar == "_" && !(isWord(index - 1) && isWord(index + 1))
+      if emphasis || "\\`*[]<&~".unicodeScalars.contains(scalar) { label.append("\\") }
+      label.append(scalar)
+    }
+    return String(label).trimmingCharacters(in: .whitespaces)
+  }
 }
 
 extension Capture {
@@ -115,7 +140,9 @@ extension Capture {
     if attachments.isEmpty { return [try InboxNote(capture: self, repository: repository)] }
     return try attachments.map { file in
       try InboxNote(
-        capture: Capture(text: text, comment: comment, sourceURL: sourceURL, attachment: file),
+        capture: Capture(
+          text: text, comment: comment, sharedText: sharedText, sourceURL: sourceURL,
+          attachment: file),
         repository: repository)
     }
   }

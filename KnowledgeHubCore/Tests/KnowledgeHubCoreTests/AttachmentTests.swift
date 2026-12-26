@@ -333,9 +333,11 @@ extension AttachmentTests {
     let relative = "assets/\(note.id.uuidString.lowercased()).\(ext)"
     let asset = "inbox/" + relative
     let body = String(decoding: note.bytes, as: UTF8.self)
-    #expect(body.contains("](\(relative))\n\nCompare"))
-    #expect(!body.contains("private"))
+    #expect(body.contains("[\(file.displayName)](\(relative))\n\nCompare"))
     #expect(try queue.read(note.id).attachmentPath == asset)
+    // Only the note text may carry the original name.
+    let receipt = try JSONEncoder().encode(queue.entry(note.id))
+    #expect(!String(decoding: receipt, as: UTF8.self).contains("private"))
     await server.lose(asset)
     #expect(await deliver(note.id) == .unconfirmed)
     _ = await deliver(note.id)

@@ -4,26 +4,29 @@ import Foundation
 public struct Capture: Sendable {
   public var text: String
   public var comment: String
+  /// The title or text an app shares together with a link.
+  public var sharedText: String
   public let sourceURL: URL?
   public static let maximumFiles = 10
   public let attachments: [StagedAttachment]
   public var attachment: StagedAttachment? { attachments.first }
 
   public init(
-    text: String = "", comment: String = "", sourceURL: URL? = nil,
+    text: String = "", comment: String = "", sharedText: String = "", sourceURL: URL? = nil,
     attachment: StagedAttachment? = nil
   ) {
     self.init(
-      text: text, comment: comment, sourceURL: sourceURL, attachments: attachment.map { [$0] } ?? []
-    )
+      text: text, comment: comment, sharedText: sharedText, sourceURL: sourceURL,
+      attachments: attachment.map { [$0] } ?? [])
   }
 
   public init(
-    text: String = "", comment: String = "", sourceURL: URL? = nil,
+    text: String = "", comment: String = "", sharedText: String = "", sourceURL: URL? = nil,
     attachments: [StagedAttachment]
   ) {
     self.text = text
     self.comment = comment
+    self.sharedText = sharedText
     self.sourceURL = sourceURL
     self.attachments = attachments
   }
@@ -34,7 +37,7 @@ public struct Capture: Sendable {
   }
 
   var markdownFields: [String] {
-    [text, comment].compactMap { field in
+    [sharedText, text, comment].compactMap { field in
       let value = field.trimmingCharacters(in: .whitespacesAndNewlines)
       guard !value.isEmpty else { return nil }
       return Self.codeIndentation(in: field) + value

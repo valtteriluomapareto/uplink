@@ -68,8 +68,13 @@ file on your default branch. A batch creates one capture per file.
 - **Note** · `inbox/<id>.md` holds the body and your comment, separated by a
   blank line. The `source_url` field keeps the shared URL even if you edit the body.
 - **Attachment** · `inbox/assets/<id>.<extension>` holds the original file.
-  Uplink verifies it before creating the note with a relative link. These are
-  separate commits. If the note fails, the file can remain on GitHub.
+  Uplink verifies it before creating the note with a relative link that shows
+  the original filename. These are separate commits. If the note fails, the
+  file can remain on GitHub.
+
+If the sharing app supplies a page title or text with a link, the share sheet
+shows it above the link. Edit or clear it before saving. Uplink never opens
+the page to look for a title, so some links arrive without one.
 
 Shared text and links over 1,000,000 UTF-8 bytes are rejected without truncation.
 The final Markdown note must also fit within that limit, including the source,
@@ -82,11 +87,13 @@ If a link fills the body or comment, Uplink wraps it in angle brackets so
 Markdown keeps trailing characters like `_` and `)` in the link. To preserve
 an indented code block, including URLs, start the field with four spaces or a tab.
 
-The editor shows the original filename, but Uplink leaves it out of queue
-records and repository paths. For files labeled JPEG, PNG or HEIC, Uplink uses
-the image format it recognizes for the link extension. Unrecognized images are
-saved as ordinary files and may not open in an image viewer. Missing or unusual
-file extensions become `.bin`.
+The note links to a file by the name shown in the editor, or as **Open PDF** or
+similar if there is no name. That name stays in Git history. Repository paths
+use the capture ID instead.
+
+For files labeled JPEG, PNG or HEIC, Uplink uses the image format it recognizes
+for the link extension. Unrecognized images are saved as ordinary files and may
+not open in an image viewer. Missing or unusual file extensions become `.bin`.
 Some formats download when you follow the link.
 
 </details>
@@ -104,8 +111,8 @@ explicitly keep the original or cancel to keep editing. Removing details can
 break a link. Keeping them can leave secrets in Git history. Offline retries
 use the version you chose.
 
-The check covers standalone links in the body and comment, the shared source
-and exact copies of that source in prose. Review other text and files yourself.
+The check covers standalone links in the shared text, body and comment, the
+shared source and exact copies of that source in prose. Review other text and files yourself.
 
 ## Photos and documents
 
@@ -193,8 +200,9 @@ failures pause uploads until you restore access.
 
 On **New capture**, tap the clock or the upload summary to open **History**.
 The summary shows counts without note contents. History lists captures from
-both the app and share sheet, newest first, with their original time, repository,
-branch and path.
+both the app and share sheet, newest first, with their original time, repository
+and branch. The path appears when you may need to find or restore a file on
+GitHub. For any other capture, touch and hold it and tap **Copy path**.
 
 | What you see | What to do |
 | --- | --- |
@@ -203,15 +211,15 @@ branch and path.
 | **Upload paused** | Reconnect the original private repository, even if it has a new name or default branch. Retry from History. |
 | **Save unconfirmed** | The note or attachment may already be on GitHub. Restore access and tap **Check and retry**. |
 | **File conflict** | Automatic retries stop. Move the conflicting file aside on GitHub or restore its matching contents. Tap **Check and retry** in the editor or History. |
-| **Saved** | GitHub confirmed the write or Uplink verified an exact match. Open the recorded path on GitHub. |
+| **Saved** | GitHub confirmed the write or Uplink verified an exact match. To find the note on GitHub, touch and hold the capture and tap **Copy path**. |
 
 **Retry** and **Check and retry** can upload a missing file from the local copy.
 **Check and retry** checks the original paths first. For attachments, History
-shows both paths while the save is pending. Uplink never overwrites a different
+shows both paths if either file may already be there. Uplink never overwrites a different
 file. If a conflict persists, retry manually after repairing the file.
 
 During recovery, the editor may offer **Copy Markdown** for text and links.
-It copies the visible body and comment without the extra link brackets.
+It copies the visible text, link and comment without the extra link brackets.
 Paste it on this iPhone within two minutes. If you edited the body, copy
 the displayed source URL separately after pasting. Text you select and copy
 yourself uses the normal system clipboard.

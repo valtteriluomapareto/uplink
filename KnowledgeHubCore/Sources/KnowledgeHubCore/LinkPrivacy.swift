@@ -20,6 +20,7 @@ extension Capture {
     if let sourceURL { try Self.rejectCredentials(sourceURL) }
     _ = try Self.standaloneLink(text)
     _ = try Self.standaloneLink(comment)
+    _ = try Self.standaloneLink(sharedText)
   }
 
   /// A proposed replacement for explicit review, never a silent rewrite.
@@ -38,11 +39,12 @@ extension Capture {
     }
     let body = try replacing(text)
     let annotation = try replacing(comment)
-    guard source != sourceURL || body != text || annotation != comment else {
-      return nil
-    }
+    let shared = try replacing(sharedText)
+    guard source != sourceURL || body != text || annotation != comment || shared != sharedText
+    else { return nil }
     return Capture(
-      text: body, comment: annotation, sourceURL: source, attachments: attachments)
+      text: body, comment: annotation, sharedText: shared, sourceURL: source,
+      attachments: attachments)
   }
 
   // The source may also appear inside a redirect URL or quoted in edited prose.

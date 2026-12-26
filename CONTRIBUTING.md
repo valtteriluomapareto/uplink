@@ -243,9 +243,13 @@ Switch apps, lock and unlock. Confirm the preview hides Uplink content, the
 draft and upload state survive, and the token returns masked. Inspect the
 sharing app separately. Uplink cannot cover another app’s window.
 
+Share pages from Safari, another browser and two other apps, with and without
+selected text. Record what arrives with each link. Edit the title, clear it and
+check the note. A link shared alone should show no title field.
+
 Edit a shared URL, remove private parameters in review and simulate a local
 queue failure. Expect one actionable VoiceOver announcement and a selectable
-cleaned source. Copy Markdown should paste only the visible body and comment,
+cleaned source. Copy Markdown should paste only the visible text and comment,
 including code indentation. Paste locally, check that Universal Clipboard does
 not offer it on a second device, and verify expiry after two minutes. Repeat
 with a new copy from another app before expiry. The newer item must survive.
@@ -407,6 +411,9 @@ after Back, and that setup preserves a draft. With a slow connection, go back
 during discovery and check that late results do not reopen the picker. Try an
 interrupted save, verify its displayed path, and retry without creating a duplicate.
 
+In History, confirm that saved and unsent captures show no path, and that touch
+and hold and the VoiceOver action **Copy path** copy the note’s path. Where a
+path is visible, check that its text can still be selected.
 After a conflict, verify the original paths in the editor and History. Dismiss
 the editor, relaunch and confirm that no automatic retry runs. Move the asset
 aside but leave a conflicting note. **Check and retry** should write nothing.
@@ -477,7 +484,8 @@ should save as an ordinary file. Uplink does not check for image corruption.
 Confirm errors for an empty file, a folder, mixed text and files, and full storage.
 Attach a CSV with a BOM, quotes and CRLF, a ZIP, a .txt file and an extensionless
 file through Files and the share sheet. Verify exact bytes after offline recovery,
-a safe ID-based link and no original filename. Confirm selected text remains a
+an ID-based path and the original filename as the link text. Open links to names
+with brackets, `_`, `$` and `%%` in GitHub and Obsidian. Confirm selected text remains a
 note and a web link with an image preview remains a link.
 Queue offline, terminate, reopen and reconnect. Interrupt after each GitHub write.
 Check that a retry reuses both paths, restores a missing file and stops on a

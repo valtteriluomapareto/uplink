@@ -1,6 +1,6 @@
 import Foundation
-import KnowledgeHubCore
 import Testing
+@testable import KnowledgeHubCore
 
 struct MarkdownTests {
   let repo = Repository(id: 1, fullName: "example/notes", branch: "main")
@@ -56,6 +56,17 @@ struct MarkdownTests {
     #expect(draft.markdown == body + "\n\nOne thought")
   }
 
+  @Test func sharedTextPrecedesItsLink() throws {
+    let source = try #require(URL(string: "https://example.org/path_"))
+    let draft = Capture(
+      text: source.absoluteString, comment: "Compare", sharedText: " Pyörän säädöt\n",
+      sourceURL: source)
+    let note = try document(draft)
+    #expect(note.hasSuffix("\n\nPyörän säädöt\n\n<https://example.org/path_>\n\nCompare\n"))
+    #expect(draft.markdown == "Pyörän säädöt\n\nhttps://example.org/path_\n\nCompare")
+    #expect(try draft.notes(for: repo).count == 1)
+  }
+
   @Test func attachmentAndSanitizedCommentLinkStaySeparate() throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -70,8 +81,42 @@ struct MarkdownTests {
     let path = "assets/\(note.id.uuidString.lowercased()).csv"
     #expect(
       String(decoding: note.bytes, as: UTF8.self).hasSuffix(
-        "\n\n[Open CSV](\(path))\n\n<\(target)>\n"))
+        "\n\n[sample.csv](\(path))\n\n<\(target)>\n"))
     #expect(clean.markdown == target)
+  }
+
+  @Test(arguments: [
+    ("Timetable 2026.csv", "Timetable 2026.csv"),
+    ("Pyörä – hinnasto.pdf", "Pyörä – hinnasto.pdf"),
+    ("IMG_1234.jpg", "IMG_1234.jpg"),
+    ("__init__.py", "\\_\\_init\\_\\_.py"),
+    ("a](https://example.org) [b.pdf", "a\\](https://example.org) \\[b.pdf"),
+    ("back\\slash *`<b>&~.md", "back\\\\slash \\*\\`\\<b>\\&\\~.md"),
+    ("two\r\nlines\u{2028}\u{202E}.txt", "two  lines  .txt"),
+    ("]\u{301}.txt", "\\]\u{301}.txt"),
+    ("👩‍🚀.heic", "👩‍🚀.heic"),
+    (" \n ", ""),
+  ])
+  func fileNameCannotEscapeItsLink(name: String, label: String) {
+    #expect(InboxNote.linkLabel(name) == label)
+  }
+
+  @Test func eachFileNoteUsesItsOwnName() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let file = directory.appending(path: "provider.csv")
+    try Data("a,b\n".utf8).write(to: file)
+    let queue = CaptureQueue(directory: directory)
+    let names = ["First [1].csv", "Second", "\n"]
+    let files = try names.map { try queue.stage(file, as: .file, suggestedName: $0) }
+    let notes = try Capture(comment: "Both", attachments: files).notes(for: repo)
+    let labels = ["First \\[1\\].csv", "Second", "Open CSV"]
+    for (note, label) in zip(notes, labels) {
+      let path = "assets/\(note.id.uuidString.lowercased()).csv"
+      #expect(
+        String(decoding: note.bytes, as: UTF8.self).hasSuffix("\n\n[\(label)](\(path))\n\nBoth\n"))
+    }
   }
 
   @Test func autolinkMarkupCountsTowardByteLimit() throws {

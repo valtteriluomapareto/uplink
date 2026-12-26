@@ -10,7 +10,7 @@ struct CaptureView: View {
   @State private var copied = false
   @State private var confirmLeave = false
   @State private var operation: Task<Void, Never>?
-  private enum Field { case text, comment }
+  private enum Field { case shared, text, comment }
   @FocusState private var editing: Field?
 
   private var demo: Bool { editor.service.demo != nil }
@@ -416,6 +416,13 @@ struct CaptureView: View {
       } icon: {
         Image(systemName: "link")
       }
+      if editor.hasSharedText {
+        TextField("Title or shared text", text: $editor.draft.sharedText, axis: .vertical)
+          .focused($editing, equals: .shared)
+          .accessibilityLabel("Title or shared text, optional")
+          .lineLimit(1...5)
+        HubRule()
+      }
       TextField("Link or text", text: $editor.draft.text, axis: .vertical)
         .focused($editing, equals: .text)
         .autocorrectionDisabled().textInputAutocapitalization(.never)
@@ -601,7 +608,8 @@ struct CaptureView: View {
       }
       let preview =
         editor.draft.text == editor.draft.sourceURL?.absoluteString
-        ? editor.draft.comment : editor.draft.markdown
+        ? Capture(comment: editor.draft.comment, sharedText: editor.draft.sharedText).markdown
+        : editor.draft.markdown
       if !preview.isEmpty { Text(verbatim: preview).lineLimit(6).textSelection(.enabled) }
     }.hubPanel().padding(.vertical, 16)
   }
