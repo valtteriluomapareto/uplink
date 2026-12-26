@@ -243,6 +243,10 @@ Switch apps, lock and unlock. Confirm the preview hides Uplink content, the
 draft and upload state survive, and the token returns masked. Inspect the
 sharing app separately. Uplink cannot cover another app’s window.
 
+Share pages from Safari, another browser and two other apps, with and without
+selected text. Record what arrives with each link. Edit the title, clear it and
+check the note. A link shared alone should show no title field.
+
 Edit a shared URL, remove private parameters in review and simulate a local
 queue failure. Expect one actionable VoiceOver announcement and a selectable
 cleaned source. Copy Markdown should paste only the visible body and comment,

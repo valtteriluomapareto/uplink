@@ -69,7 +69,12 @@ file on your default branch. A batch creates one capture per file.
   blank line. The `source_url` field keeps the shared URL even if you edit the body.
 - **Attachment** · `inbox/assets/<id>.<extension>` holds the original file.
   Uplink verifies it before creating the note with a relative link that shows
-  the original filename. These are separate commits. If the note fails, the file can remain on GitHub.
+  the original filename. These are separate commits. If the note fails, the
+  file can remain on GitHub.
+
+If the sharing app supplies a page title or text with a link, the share sheet
+shows it above the link. Edit or clear it before saving. Uplink never opens
+the page to look for a title, so some links arrive without one.
 
 Shared text and links over 1,000,000 UTF-8 bytes are rejected without truncation.
 The final Markdown note must also fit within that limit, including the source,
@@ -87,9 +92,8 @@ similar if there is no name. That name stays in Git history. Repository paths
 use the capture ID instead.
 
 For files labeled JPEG, PNG or HEIC, Uplink uses the image format it recognizes
-for the link extension. Unrecognized images are
-saved as ordinary files and may not open in an image viewer. Missing or unusual
-file extensions become `.bin`.
+for the link extension. Unrecognized images are saved as ordinary files and may
+not open in an image viewer. Missing or unusual file extensions become `.bin`.
 Some formats download when you follow the link.
 
 </details>
@@ -107,8 +111,8 @@ explicitly keep the original or cancel to keep editing. Removing details can
 break a link. Keeping them can leave secrets in Git history. Offline retries
 use the version you chose.
 
-The check covers standalone links in the body and comment, the shared source
-and exact copies of that source in prose. Review other text and files yourself.
+The check covers standalone links in the shared text, body and comment, the
+shared source and exact copies of that source in prose. Review other text and files yourself.
 
 ## Photos and documents
 

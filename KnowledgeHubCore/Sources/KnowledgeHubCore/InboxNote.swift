@@ -140,7 +140,9 @@ extension Capture {
     if attachments.isEmpty { return [try InboxNote(capture: self, repository: repository)] }
     return try attachments.map { file in
       try InboxNote(
-        capture: Capture(text: text, comment: comment, sourceURL: sourceURL, attachment: file),
+        capture: Capture(
+          text: text, comment: comment, sharedText: sharedText, sourceURL: sourceURL,
+          attachment: file),
         repository: repository)
     }
   }

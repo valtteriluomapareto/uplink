@@ -29,6 +29,19 @@ struct LinkPrivacyTests {
     #expect(clean.sourceURL?.absoluteString == "https://example.org/")
   }
 
+  @Test func sharedTextGetsTheSameReview() throws {
+    let source = try #require(URL(string: "https://example.org/?reset_token=demo"))
+    let draft = Capture(
+      text: source.absoluteString, sharedText: "Read \(source.absoluteString) tomorrow",
+      sourceURL: source)
+    #expect(
+      try draft.cleaningSensitiveLinks()?.sharedText == "Read https://example.org/ tomorrow")
+    let link = Capture(text: "Body", sharedText: "https://example.net/?token=demo")
+    #expect(try link.cleaningSensitiveLinks()?.sharedText == "https://example.net/")
+    let credentials = Capture(text: "Body", sharedText: "https://me:pass@example.net/")
+    #expect(throws: CaptureFailure.linkCredentials) { try credentials.validateLinkCredentials() }
+  }
+
   @Test func sharedSourceInsideEditedLinks() throws {
     let source = try #require(URL(string: "https://example.org/p?token=demo"))
     let redirect = "https://example.net/go?url=\(source.absoluteString)"

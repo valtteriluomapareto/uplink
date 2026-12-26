@@ -49,15 +49,13 @@ struct ShareLimitTests {
     }
   }
 
-  @Test func validURLSkipsUnusedFallback() async throws {
+  @Test func oversizedTitleIsNotDroppedFromLink() async throws {
     let source = try #require(URL(string: "https://example.org/article"))
-    func unusedTitle() -> String {
-      Issue.record("Fallback should not load when the URL succeeds")
-      return "Title"
+    await #expect(throws: CaptureFailure.tooLarge) {
+      _ = try await ShareInput.capture(
+        [NSItemProvider(object: source as NSURL)],
+        fallback: String(repeating: "x", count: 1_000_001))
     }
-    let input = try await ShareInput.capture(
-      [NSItemProvider(object: source as NSURL)], fallback: unusedTitle())
-    #expect(input.sourceURL == source)
   }
 
   @Test func cancellationSkipsFallback() async {

@@ -273,6 +273,34 @@ extension CaptureEditorTests {
     #expect(try queue.entries().count == 1)
   }
 
+  @Test func editingSharedTextNeedsAFreshReview() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let queue = CaptureQueue(directory: dir)
+    let source = try #require(URL(string: "https://example.org/view?token=synthetic"))
+    let editor = CaptureEditor(
+      draft: Capture(text: source.absoluteString, sharedText: "Page title", sourceURL: source),
+      service: InboxService(
+        keychain: LinkAccount(repository: repo),
+        client: GitHubClient { _ in throw URLError(.notConnectedToInternet) }, queue: queue))
+    await editor.refresh()
+    #expect(!editor.edited)
+    await editor.save()
+    let stale = try #require(editor.linkReview)
+    editor.draft.sharedText = ""
+    #expect(editor.edited)
+    #expect(editor.hasSharedText)
+    await editor.resolve(stale, remove: true)
+    #expect(try queue.entries().isEmpty)
+    editor.draft.sharedText = "New title"
+    await editor.save()
+    await editor.resolve(try #require(editor.linkReview), remove: true)
+    let note = try #require(editor.session.note)
+    #expect(
+      String(decoding: note.bytes, as: UTF8.self).hasSuffix(
+        "\n\nNew title\n\n<https://example.org/view>\n"))
+  }
+
   @Test func editedLinkRecoveryCopiesOnlyVisibleMarkdown() async throws {
     let source = try #require(URL(string: "https://example.org/notes?token=synthetic"))
     let editor = CaptureEditor(

@@ -56,6 +56,17 @@ struct MarkdownTests {
     #expect(draft.markdown == body + "\n\nOne thought")
   }
 
+  @Test func sharedTextPrecedesItsLink() throws {
+    let source = try #require(URL(string: "https://example.org/path_"))
+    let draft = Capture(
+      text: source.absoluteString, comment: "Compare", sharedText: " Pyörän säädöt\n",
+      sourceURL: source)
+    #expect(
+      try document(draft).hasSuffix("\n\nPyörän säädöt\n\n<https://example.org/path_>\n\nCompare\n"))
+    #expect(draft.markdown == "Pyörän säädöt\n\nhttps://example.org/path_\n\nCompare")
+    #expect(try draft.notes(for: repo).count == 1)
+  }
+
   @Test func attachmentAndSanitizedCommentLinkStaySeparate() throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }

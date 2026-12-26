@@ -10,8 +10,11 @@ final class CaptureEditor {
   var draft: Capture
   var edited: Bool {
     draft.text != original.text || draft.comment != original.comment
+      || draft.sharedText != original.sharedText
       || !draft.attachments.elementsEqual(original.attachments, by: { $0 === $1 })
   }
+  /// Keep the field available after the user clears it.
+  var hasSharedText: Bool { !original.sharedText.isEmpty }
   private(set) var session: SaveSession
   private(set) var repository: Repository?
   private(set) var readError = false
@@ -100,7 +103,8 @@ final class CaptureEditor {
 
   private func replaceAttachments(_ files: [StagedAttachment]) {
     draft = Capture(
-      text: draft.text, comment: draft.comment, sourceURL: draft.sourceURL, attachments: files)
+      text: draft.text, comment: draft.comment, sharedText: draft.sharedText,
+      sourceURL: draft.sourceURL, attachments: files)
   }
 
   init(draft: Capture = Capture(), service: InboxService = .shared) {
@@ -209,6 +213,7 @@ final class CaptureEditor {
     linkReview = nil
     guard !Task.isCancelled, canSave, repository == review.destination,
       draft.text == review.original.text, draft.comment == review.original.comment,
+      draft.sharedText == review.original.sharedText,
       draft.sourceURL == review.original.sourceURL,
       draft.attachments.elementsEqual(review.original.attachments, by: { $0 === $1 })
     else { return }

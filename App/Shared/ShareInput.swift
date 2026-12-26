@@ -19,30 +19,33 @@ enum ShareInput {
     return nil
   }
 
-  private static func text(_ providers: [NSItemProvider], fallback: () -> String?) async throws
-    -> Capture?
-  {
+  /// Beside a link, ignore a repeated URL and never read a document as text.
+  private static func text(
+    _ providers: [NSItemProvider], beside link: URL? = nil, fallback: () -> String?
+  ) async throws -> String? {
     for provider in providers
-    where provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
+    where provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier)
+      && fileType(provider) == nil
+    {
       try Task.checkCancellation()
-      if let text = try await string(from: provider, type: .plainText),
-        let capture = try plainText(text)
+      if let value = try await string(from: provider, type: .plainText),
+        let text = try plainText(value, beside: link)
       {
-        return capture
+        return text
       }
     }
     try Task.checkCancellation()
-    return try plainText(fallback())
+    return try plainText(fallback(), beside: link)
   }
 
-  private static func plainText(_ text: String?) throws -> Capture? {
+  private static func plainText(_ text: String?, beside link: URL?) throws -> String? {
     try Task.checkCancellation()
     guard let text else { return nil }
     try checkSize(text)
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty, trimmed.prefix(6).lowercased() != "file:/" else { return nil }
-    _ = try checkedLink(text)
-    return Capture(text: text)
+    if let url = try checkedLink(text), url == link { return nil }
+    return text
   }
 
   private static func checkSize(_ text: String) throws {
@@ -105,7 +108,11 @@ extension ShareInput {
     beforeFile: () async throws -> Void = {}
   ) async throws -> Capture {
     // A shared page may include a preview image, even on a separate provider.
-    if let link = try await webLink(providers) { return link }
+    if var link = try await webLink(providers) {
+      link.sharedText =
+        try await text(providers, beside: link.sourceURL, fallback: fallback) ?? ""
+      return link
+    }
     try Task.checkCancellation()
     let files = providers.filter {
       fileType($0) != nil || $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
@@ -130,10 +137,10 @@ extension ShareInput {
       }
       return Capture(attachments: attachments)
     }
-    guard let draft = try await text(providers, fallback: fallback) else {
+    guard let body = try await text(providers, fallback: fallback) else {
       throw CaptureFailure.invalidAttachment
     }
-    return draft
+    return Capture(text: body)
   }
 
   private static func stage(
