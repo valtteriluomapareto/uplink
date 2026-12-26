@@ -200,8 +200,9 @@ failures pause uploads until you restore access.
 
 On **New capture**, tap the clock or the upload summary to open **History**.
 The summary shows counts without note contents. History lists captures from
-both the app and share sheet, newest first, with their original time, repository,
-branch and path.
+both the app and share sheet, newest first, with their original time, repository
+and branch. The path appears when you may need to find or restore a file on
+GitHub. For any other capture, touch and hold it and tap **Copy path**.
 
 | What you see | What to do |
 | --- | --- |
@@ -210,11 +211,11 @@ branch and path.
 | **Upload paused** | Reconnect the original private repository, even if it has a new name or default branch. Retry from History. |
 | **Save unconfirmed** | The note or attachment may already be on GitHub. Restore access and tap **Check and retry**. |
 | **File conflict** | Automatic retries stop. Move the conflicting file aside on GitHub or restore its matching contents. Tap **Check and retry** in the editor or History. |
-| **Saved** | GitHub confirmed the write or Uplink verified an exact match. Open the recorded path on GitHub. |
+| **Saved** | GitHub confirmed the write or Uplink verified an exact match. To find the note on GitHub, touch and hold the capture and tap **Copy path**. |
 
 **Retry** and **Check and retry** can upload a missing file from the local copy.
 **Check and retry** checks the original paths first. For attachments, History
-shows both paths while the save is pending. Uplink never overwrites a different
+shows both paths if either file may already be there. Uplink never overwrites a different
 file. If a conflict persists, retry manually after repairing the file.
 
 During recovery, the editor may offer **Copy Markdown** for text and links.

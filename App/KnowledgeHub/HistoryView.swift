@@ -1,5 +1,6 @@
 import KnowledgeHubCore
 import SwiftUI
+import UIKit
 
 struct HistoryView: View {
   let session: SaveSession
@@ -138,6 +139,14 @@ struct HistoryView: View {
   }
 }
 
+extension QueueEntry {
+  /// The user may have to find or restore a file on GitHub. Otherwise the ID-based path is noise.
+  var showsPath: Bool {
+    guard state != .saved, state != .uploading else { return false }
+    return !isUnsent || reason == .missingAttachment
+  }
+}
+
 struct HistoryRow: View {
   let item: QueueEntry
   var demo: DemoInbox?
@@ -193,19 +202,13 @@ struct HistoryRow: View {
           date
         }
       }
-      ViewThatFits(in: .horizontal) {
-        HStack {
-          Text(verbatim: item.repository.displayName).font(.headline).fixedSize()
-          Spacer()
-          branch.fixedSize()
-        }
-        VStack(alignment: .leading, spacing: 6) {
-          Text(verbatim: item.repository.displayName).font(.headline)
-          branch
-        }
+      Text(verbatim: "\(item.repository.displayName) · \(item.repository.branch)")
+        .font(.subheadline).foregroundStyle(Hub.muted)
+        .accessibilityAction(named: "Copy path", copyPath)
+      if item.showsPath {
+        Text(verbatim: item.path).font(Hub.path).textSelection(.enabled)
+          .foregroundStyle(Hub.muted)
       }
-      Text(verbatim: item.path).font(Hub.path).textSelection(.enabled)
-        .foregroundStyle(Hub.muted)
       if let path = item.attachmentPath {
         Label(
           demo != nil
@@ -214,8 +217,10 @@ struct HistoryRow: View {
               ? "Attachment previously verified" : "Attachment pending verification",
           systemImage: "paperclip"
         ).font(.footnote.weight(.medium))
-        Text(verbatim: path).font(Hub.path).textSelection(.enabled).foregroundStyle(
-          Hub.muted)
+        if item.showsPath {
+          Text(verbatim: path).font(Hub.path).textSelection(.enabled).foregroundStyle(
+            Hub.muted)
+        }
       }
       if let demo, item.state == .saved {
         DisclosureGroup("View Markdown", isExpanded: $showMarkdown) {
@@ -263,18 +268,16 @@ struct HistoryRow: View {
     }
     .fixedSize(horizontal: false, vertical: true)
     .hubPanel()
+    .contextMenu { Button("Copy path", systemImage: "doc.on.doc", action: copyPath) }
     .accessibilityElement(children: .contain)
   }
+
+  private func copyPath() { UIPasteboard.general.string = item.path }
 
   private var badge: some View {
     Label(status.0, systemImage: status.1).font(.subheadline.weight(.semibold)).foregroundStyle(
       status.2)
   }
-  private var branch: some View {
-    Text(verbatim: item.repository.branch)
-      .font(.subheadline).foregroundStyle(Hub.muted)
-  }
-
   private var date: some View {
     Text(item.created, format: .dateTime.year().month(.abbreviated).day().hour().minute())
       .font(.footnote).foregroundStyle(Hub.muted)

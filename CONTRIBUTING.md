@@ -411,6 +411,8 @@ after Back, and that setup preserves a draft. With a slow connection, go back
 during discovery and check that late results do not reopen the picker. Try an
 interrupted save, verify its displayed path, and retry without creating a duplicate.
 
+In History, confirm that saved and unsent captures show no path, and that touch
+and hold and the VoiceOver action **Copy path** copy the note’s path.
 After a conflict, verify the original paths in the editor and History. Dismiss
 the editor, relaunch and confirm that no automatic retry runs. Move the asset
 aside but leave a conflicting note. **Check and retry** should write nothing.

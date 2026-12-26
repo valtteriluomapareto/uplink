@@ -61,8 +61,8 @@ struct MarkdownTests {
     let draft = Capture(
       text: source.absoluteString, comment: "Compare", sharedText: " Pyörän säädöt\n",
       sourceURL: source)
-    #expect(
-      try document(draft).hasSuffix("\n\nPyörän säädöt\n\n<https://example.org/path_>\n\nCompare\n"))
+    let note = try document(draft)
+    #expect(note.hasSuffix("\n\nPyörän säädöt\n\n<https://example.org/path_>\n\nCompare\n"))
     #expect(draft.markdown == "Pyörän säädöt\n\nhttps://example.org/path_\n\nCompare")
     #expect(try draft.notes(for: repo).count == 1)
   }
