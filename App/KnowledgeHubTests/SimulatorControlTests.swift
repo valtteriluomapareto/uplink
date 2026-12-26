@@ -82,6 +82,8 @@
       await reopened.reload(run.editor.session)
       #expect(reopened.items.map(\.id) == ids)
       #expect(reopened.items.map(\.state) == [.queued, .unconfirmed, .saved])
+      #expect(reopened.items.map(\.summary?.kind) == [.file, .text, .link])
+      #expect(reopened.items.last?.summary?.title == "Coast road cycling guide")
     }
 
     @Test func pickerRequiresSelectionAndNeverStoresAnAccount() async throws {

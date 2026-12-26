@@ -72,7 +72,7 @@ public struct AttachmentInfo: Codable, Sendable {
 /// The provider URL expires when its callback returns. Only this protected draft outlives it.
 public final class StagedAttachment: Identifiable, Sendable {
   public let info: AttachmentInfo
-  /// For the open draft and its note text. Paths and queue metadata use AttachmentInfo instead.
+  /// For the open draft, its note text and History. Paths use AttachmentInfo instead.
   public let displayName: String
   let url: URL
 

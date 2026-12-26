@@ -41,10 +41,13 @@ struct HistoryView: View {
           }.padding(.horizontal, 24).multilineTextAlignment(.center).frame(maxWidth: .infinity)
           Spacer()
         } else {
+          let several = history.items.contains { $0.repository != history.items[0].repository }
           LazyVStack(alignment: .leading, spacing: 12) {
             ForEach(history.items) { item in
               HistoryRow(
-                item: item, demo: history.demo, busy: history.retrying.contains(item.id),
+                item: item, demo: history.demo,
+                showsDestination: item.showsDestination(amongSeveral: several),
+                busy: history.retrying.contains(item.id),
                 discard: {
                   selected = item
                 }
@@ -145,11 +148,29 @@ extension QueueEntry {
     guard state != .saved, state != .uploading else { return false }
     return !isUnsent || reason == .missingAttachment
   }
+
+  /// Receipts from before Uplink kept a title have little else to identify them.
+  func showsDestination(amongSeveral several: Bool) -> Bool {
+    several || state != .saved || summary == nil
+  }
+}
+
+extension CaptureSummary.Kind {
+  /// The second line already names the type of a photo or file.
+  fileprivate var icon: (name: String, label: String) {
+    switch self {
+    case .link: ("link", "Link")
+    case .photo: ("photo", "")
+    case .file: ("doc", "")
+    case .text: ("text.alignleft", "Text")
+    }
+  }
 }
 
 struct HistoryRow: View {
   let item: QueueEntry
   var demo: DemoInbox?
+  let showsDestination: Bool
   @State private var showMarkdown = false
   @State private var markdown: String?
   let busy: Bool
@@ -191,20 +212,11 @@ struct HistoryRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      ViewThatFits(in: .horizontal) {
-        HStack {
-          badge.fixedSize()
-          Spacer()
-          date.fixedSize()
-        }
-        VStack(alignment: .leading, spacing: 6) {
-          badge
-          date
-        }
+      heading
+      if showsDestination {
+        Text(verbatim: "\(item.repository.displayName) · \(item.repository.branch)")
+          .font(.subheadline).foregroundStyle(Hub.muted)
       }
-      Text(verbatim: "\(item.repository.displayName) · \(item.repository.branch)")
-        .font(.subheadline).foregroundStyle(Hub.muted)
-        .accessibilityAction(named: "Copy path", copyPath)
       if item.showsPath {
         Text(verbatim: item.path).font(Hub.path).textSelection(.enabled)
           .foregroundStyle(Hub.muted)
@@ -274,8 +286,39 @@ struct HistoryRow: View {
 
   private func copyPath() { UIPasteboard.general.string = item.path }
 
+  private var heading: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if let summary = item.summary {
+        let icon = summary.kind.icon
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+          Image(systemName: icon.name).foregroundStyle(Hub.muted)
+            .accessibilityLabel(icon.label).accessibilityHidden(icon.label.isEmpty)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: summary.title).font(.headline).lineLimit(2)
+            if let detail = summary.detail {
+              Text(verbatim: detail).font(.subheadline).foregroundStyle(Hub.muted).lineLimit(1)
+            }
+          }
+        }
+      }
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 6) {
+          badge.fixedSize()
+          Text(verbatim: "·").foregroundStyle(Hub.muted).accessibilityHidden(true)
+          date.fixedSize()
+        }
+        VStack(alignment: .leading, spacing: 6) {
+          badge
+          date
+        }
+      }
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityAction(named: "Copy path", copyPath)
+  }
+
   private var badge: some View {
-    Label(status.0, systemImage: status.1).font(.subheadline.weight(.semibold)).foregroundStyle(
+    Label(status.0, systemImage: status.1).font(.footnote.weight(.semibold)).foregroundStyle(
       status.2)
   }
   private var date: some View {

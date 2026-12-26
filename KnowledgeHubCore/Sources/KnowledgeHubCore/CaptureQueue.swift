@@ -21,6 +21,8 @@ public struct QueueEntry: Codable, Identifiable, Sendable {
   var remotePossible: Bool?
   // Only live attachments explicitly submitted in Share opt in to an iOS refresh.
   public internal(set) var sharedFile: Bool?
+  /// Kept with the saved receipt until the user clears History.
+  public internal(set) var summary: CaptureSummary?
   var owner: UUID?
 
   /// Proof that no request could have stored this capture on GitHub.
@@ -146,8 +148,12 @@ public struct CaptureQueue: Sendable {
   }
 
   func read(_ id: UUID) throws -> QueueEntry {
-    let entry = try PropertyListDecoder().decode(QueueEntry.self, from: Data(contentsOf: file(id)))
+    var entry = try PropertyListDecoder().decode(QueueEntry.self, from: Data(contentsOf: file(id)))
     guard entry.id == id else { throw CaptureFailure.storage }
+    // Every save reads the record first, so this is stored before the note is deleted.
+    if entry.summary == nil, let bytes = entry.bytes {
+      entry.summary = CaptureSummary(note: bytes, id: id, attachment: entry.attachment)
+    }
     return entry
   }
 

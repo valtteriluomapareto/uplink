@@ -315,6 +315,24 @@ extension AttachmentTests {
 }
 
 extension AttachmentTests {
+  /// Enqueue stores no summary, so this also covers records queued by older versions.
+  @Test func savedPhotoKeepsItsNameButNotItsNote() async throws {
+    defer { clean() }
+    let note = try enqueue()
+    await server.lose(note.path)
+    #expect(await deliver(note.id) == .unconfirmed)
+    #expect(await deliver(note.id) == .saved(commit: nil))
+    var receipt = try queue.read(note.id)
+    #expect(receipt.state == .saved && receipt.bytes == nil && receipt.attachment == nil)
+    #expect(receipt.summary?.kind == .photo)
+    #expect(receipt.summary?.title == "input.png")
+    #expect(receipt.summary?.detail == "Photo")
+    // Receipts saved before titles existed stay readable.
+    receipt.summary = nil
+    try queue.write(receipt)
+    #expect(try queue.entry(note.id).summary == nil)
+  }
+
   @Test(arguments: ["CSV", "zip", "md", "", "x)y", "é", "extremelylongsuffix"])
   func regularFileSurvivesRetry(suffix: String) async throws {
     defer { clean() }
@@ -335,8 +353,11 @@ extension AttachmentTests {
     let body = String(decoding: note.bytes, as: UTF8.self)
     #expect(body.contains("[\(file.displayName)](\(relative))\n\nCompare"))
     #expect(try queue.read(note.id).attachmentPath == asset)
-    // Only the note text may carry the original name.
-    let receipt = try JSONEncoder().encode(queue.entry(note.id))
+    // Only the note text and the line shown in History may carry the original name.
+    var entry = try queue.entry(note.id)
+    #expect(entry.summary?.title == file.displayName)
+    entry.summary = nil
+    let receipt = try JSONEncoder().encode(entry)
     #expect(!String(decoding: receipt, as: UTF8.self).contains("private"))
     await server.lose(asset)
     #expect(await deliver(note.id) == .unconfirmed)

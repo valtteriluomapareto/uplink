@@ -39,8 +39,12 @@ const description =
 				</p><p>
 					Pending captures, files and their destinations stay in protected
 					storage excluded from backups. After GitHub confirms the save, Uplink
-					removes the local content and keeps a History receipt with the ID,
-					time and destination.
+					removes the local note and file. It keeps a History receipt with the
+					ID, time, destination and a short description so you can recognize the
+					capture. That is the page title and site name of a link, the name and
+					type of a file, or the first line of a text, up to about 100
+					characters. Full web addresses are shortened to the site name.
+					Receipts stay in the same protected storage until you clear them.
 				</p><p>
 					In demo mode, Uplink keeps notes and files in a separate protected
 					inbox on this iPhone, excluded from backups. Demo captures never go to
@@ -69,9 +73,9 @@ const description =
 			</section>
 			<section class="copy">
 				<h2>Your controls</h2><p>
-					Clear completed history removes local receipts. Disconnect repository
-					removes the token from this iPhone. To revoke the token, delete it in
-					GitHub settings.
+					Clear completed history removes local receipts and their descriptions.
+					Disconnect repository removes the token from this iPhone and keeps
+					History. To revoke the token, delete it in GitHub settings.
 				</p><p>
 					For captures not yet saved, <strong>Discard from iPhone</strong> in History
 					removes the local note and attachment and stops retries.
