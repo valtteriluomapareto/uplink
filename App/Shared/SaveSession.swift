@@ -107,7 +107,7 @@ final class SaveSession {
   func sendSharedFiles(_ ids: [UUID], service: InboxService) async {
     guard !Task.isCancelled, shareUpload == nil else { return }
     let task = Task {
-      _ = await service.sendSharedFiles(ids) { [weak self] item in
+      _ = await service.sendInTurn(ids) { [weak self] item in
         self?.reconcile(item)
       }
     }

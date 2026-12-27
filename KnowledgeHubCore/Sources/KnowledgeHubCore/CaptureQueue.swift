@@ -19,8 +19,6 @@ public struct QueueEntry: Codable, Identifiable, Sendable {
   public var attachmentPath: String? { attachment.map { "inbox/" + $0.relativePath(id) } }
   // Legacy records have no evidence about writes made on earlier attempts.
   var remotePossible: Bool?
-  // Only live attachments explicitly submitted in Share opt in to an iOS refresh.
-  public internal(set) var sharedFile: Bool?
   /// Kept with the saved receipt until the user clears History.
   public internal(set) var summary: CaptureSummary?
   var owner: UUID?
@@ -67,7 +65,6 @@ public struct QueueEntry: Codable, Identifiable, Sendable {
       state = .saved
       bytes = nil
       attachment = nil
-      sharedFile = nil
       attachmentVerified = nil
       uncertain = false
       attempts = 0
@@ -171,7 +168,7 @@ public struct CaptureQueue: Sendable {
     try data.write(to: url, options: options)
   }
 
-  public func enqueue(_ note: InboxNote, sharedFile: Bool = false) throws {
+  public func enqueue(_ note: InboxNote) throws {
     guard (demoRoot != nil) == (note.repository == DemoInbox.repository) else {
       throw CaptureFailure.destinationChanged
     }
@@ -194,8 +191,7 @@ public struct CaptureQueue: Sendable {
           QueueEntry(
             id: note.id, created: note.created, repository: note.repository, bytes: note.bytes,
             attachment: note.attachment?.info,
-            attachmentVerified: note.attachment == nil ? nil : false, remotePossible: false,
-            sharedFile: sharedFile && demoRoot == nil && note.attachment != nil ? true : nil))
+            attachmentVerified: note.attachment == nil ? nil : false, remotePossible: false))
         if let attachment = note.attachment {
           try? FileManager.default.removeItem(at: attachment.url)
         }

@@ -1,3 +1,3 @@
-Select up to 10 files from Files or Photos in Uplink. Each file gets its own Markdown note, and Uplink uploads up to two at a time.
+Select up to 10 files from Files or Photos in Uplink. Each file gets its own Markdown note, and Uplink uploads them one at a time.
 
-Uploads can continue when you switch apps. On iOS 26 or later, a Live Activity shows progress when iOS grants extra background time. On iOS 18, background time is limited. Reopen Uplink to resume unfinished uploads.
+Uploads can continue when you switch apps. On iOS 26 or later, a Live Activity shows progress for larger uploads when iOS grants extra background time. On iOS 18, background time is limited. Reopen Uplink to resume unfinished uploads.

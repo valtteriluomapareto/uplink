@@ -355,10 +355,13 @@ recovery-only Copy Markdown. Only the app manages repository setup.
   restart or lost acknowledgement, check the original file before any new create.
   The app uses continued processing on iOS 26 and finite background time on iOS 18.
   Keep redirect blocking and the per-request Keychain checks on the existing sessions.
-  Share uploads queued files immediately using the same two-transfer limit.
-  It also submits a coalesced app refresh for live shared attachments. Only
-  the app registers the handler. It must honor leases and backoff, ignore
-  unrelated captures and leave unfinished work recoverable on expiration.
+  Each process sends one file at a time, because parallel writes to a branch
+  conflict on GitHub. Text does not wait for that turn. The app and Share can
+  still conflict with each other, so conflicts have to stay retryable.
+  Share requests a coalesced app refresh for each live capture. The app requests one
+  when it leaves the foreground with unfinished captures of up to 10 MB. Only
+  the app registers the handler. It must honor leases and backoff, leave paused
+  captures alone and leave unfinished work recoverable on expiration.
 - The app rechecks repository ID, private visibility and default branch before writes.
   It cannot guard against changes made by the repository owner after the check.
   A note including metadata may use up to 1,000,000 UTF-8 bytes for inline verification.
@@ -458,17 +461,21 @@ a failed import leaves the old selection unchanged. Remove one file in the app,
 review a sensitive link, then check the same reviewed text on both notes.
 Try 10 files and an over-limit selection. Leave Uplink closed, tap Save to
 GitHub in Share and wait for confirmation. Verify all notes and files on
-GitHub. Repeat with Done during a transfer. Exercise the shared-files refresh
+GitHub. Repeat with Done during a transfer. Exercise the background refresh
 and expiration handlers on a signed device. Check that retries verify existing
 assets first. With Background App Refresh off, verify Share can still save
 and that reopening Uplink recovers any unfinished work.
-Under a slow connection, check that only two files upload at once and that
-discarding a waiting file prevents its upload. Compare bytes and check that
-each completed capture has one note and one asset.
+Under a slow connection, check that only one file uploads at once, that a text
+note still saves meanwhile and that discarding a waiting file prevents its upload.
+Compare bytes and check that each completed capture has one note and one asset.
 
 On iOS 26, switch apps after queuing a batch. Check that the system Live Activity
-shows progress without private details, then ends on completion. Cancel a second
-run from the Live Activity and check History for recoverable work. Repeat with
+shows progress without private details, then ends on completion. Save a text note
+and one file under 3 MB and check that neither starts a Live Activity. Interrupt the
+network briefly during a batch in the background and check that it still finishes.
+Leave the network off and check whether the activity ends with **Open Uplink to finish**.
+Queue text and a file offline in Uplink, leave the app, reconnect and check that a
+background refresh can save them. Cancel a second run from the Live Activity and check History for recoverable work. Repeat with
 the device locked, a network interruption, background expiration and iOS 18.
 Verify reopening does not create duplicates or restart a completed activity.
 

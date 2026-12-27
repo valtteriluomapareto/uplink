@@ -7,16 +7,28 @@ struct UploadProgress {
   private var pending: [UUID: Int] = [:]
   private(set) var saved = 0
   private var incomplete: [UUID: Int] = [:]
+  private var fileSizes: [UUID: Int] = [:]
   var interrupted: Int { incomplete.count }
 
   var total: Int { saved + interrupted + pending.count }
   var completed: Int { saved * 100 + pending.values.reduce(0, +) + incomplete.values.reduce(0, +) }
   var finished: Bool { pending.isEmpty }
-  var subtitle: String {
-    "\(saved) of \(total) saved" + (interrupted == 0 ? "" : " · Check History")
+  /// The short background time every app gets covers text and one small file. A batch
+  /// needs several requests per file, whatever its size.
+  var needsExtendedTime: Bool {
+    fileSizes.count > 1 || fileSizes.values.contains { $0 > 3_000_000 }
   }
 
-  mutating func begin(_ id: UUID) { pending[id] = incomplete.removeValue(forKey: id) ?? 0 }
+  /// An unsaved capture may still retry, so ask for help only once uploading has ended.
+  func subtitle(ended: Bool = false) -> String {
+    "\(saved) of \(total) saved" + (ended && saved < total ? " · Open Uplink to finish" : "")
+  }
+
+  /// A retry can take over a capture that is still pending. Keep its progress.
+  mutating func begin(_ id: UUID, fileSize: Int? = nil) {
+    pending[id] = pending[id] ?? incomplete.removeValue(forKey: id) ?? 0
+    fileSizes[id] = fileSize
+  }
 
   mutating func update(_ id: UUID, percent: Int) {
     guard let previous = pending[id], percent > previous else { return }
@@ -25,11 +37,12 @@ struct UploadProgress {
 
   mutating func finish(_ id: UUID, outcome: SaveOutcome) {
     guard let percent = pending.removeValue(forKey: id) else { return }
+    fileSizes[id] = nil
     if case .saved = outcome { saved += 1 } else { incomplete[id] = percent }
   }
 }
 
-/// One system Live Activity for overlapping uploads. The system sees counts only.
+/// One system Live Activity for larger or overlapping uploads. The system sees counts only.
 @MainActor
 final class UploadActivity {
   static let shared = UploadActivity()
@@ -38,6 +51,7 @@ final class UploadActivity {
   private var grace: UIBackgroundTaskIdentifier = .invalid
   private var continued: BGTask?
   private var requested = false
+  private var userInitiated = false
   private var registered = false
   private let identifier = (Bundle.main.bundleIdentifier ?? "") + ".upload.active"
 
@@ -52,21 +66,27 @@ final class UploadActivity {
     }
   }
 
-  func begin(_ id: UUID, userInitiated: Bool, cancel: @escaping @Sendable () -> Void) {
+  func begin(
+    _ id: UUID, fileSize: Int?, userInitiated started: Bool,
+    cancel: @escaping @Sendable () -> Void
+  ) {
     if progress.finished {
       progress = UploadProgress()
+      userInitiated = false
       // Covers older iOS versions, submission failures and the gap before launch.
       grace = UIApplication.shared.beginBackgroundTask(withName: "Uplink upload") { [weak self] in
         self?.expire()
       }
     }
-    progress.begin(id)
+    progress.begin(id, fileSize: fileSize)
+    // An older retry can be the file that makes a user's upload long enough.
+    userInitiated = userInitiated || started
     cancellations[id] = cancel
     if #available(iOS 26, *), registered, !requested, userInitiated,
-      UIApplication.shared.applicationState == .active
+      progress.needsExtendedTime, UIApplication.shared.applicationState == .active
     {
       let request = BGContinuedProcessingTaskRequest(
-        identifier: identifier, title: "Uploading to GitHub", subtitle: progress.subtitle)
+        identifier: identifier, title: "Uploading to GitHub", subtitle: progress.subtitle())
       request.strategy = .fail
       do {
         try BGTaskScheduler.shared.submit(request)
@@ -109,16 +129,16 @@ final class UploadActivity {
   func finish(_ id: UUID, outcome: SaveOutcome) {
     guard cancellations.removeValue(forKey: id) != nil else { return }
     progress.finish(id, outcome: outcome)
-    publish()
-    if progress.finished { end(success: progress.interrupted == 0) }
+    if progress.finished { end(success: progress.interrupted == 0) } else { publish() }
   }
 
-  private func publish() {
+  private func publish(ended: Bool = false) {
     guard #available(iOS 26, *), let task = continued as? BGContinuedProcessingTask else { return }
     task.progress.totalUnitCount = Int64(progress.total * 100)
     task.progress.completedUnitCount = Int64(progress.completed)
-    if task.subtitle != progress.subtitle {
-      task.updateTitle(task.title, subtitle: progress.subtitle)
+    let subtitle = progress.subtitle(ended: ended)
+    if task.subtitle != subtitle {
+      task.updateTitle(task.title, subtitle: subtitle)
     }
   }
 
@@ -128,6 +148,7 @@ final class UploadActivity {
   }
 
   private func end(success: Bool) {
+    publish(ended: true)
     if let continued {
       continued.expirationHandler = nil
       continued.setTaskCompleted(success: success)
