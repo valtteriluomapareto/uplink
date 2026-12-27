@@ -443,29 +443,26 @@ actor InboxService {
     let due = items.reversed().filter { item in
       uploads[item.id] == nil && (item.isDue(at: Date()) || (onActivation && item.state == .paused))
     }
-    // Text is quick. Send it before files, which take turns and may pause between attempts.
+    // Register files first so they continue if the scene goes away while text is sending.
+    // They take turns, and text does not wait for them.
+    let files = demo == nil ? due.filter { $0.attachment != nil } : []
+    var tasks: [Task<SaveOutcome, Never>] = []
+    if let queue {
+      tasks = files.map {
+        startUpload(
+          $0.id, queue: queue, trigger: trigger,
+          userInitiated: onActivation && $0.state == .queued && $0.isUnsent && $0.reason == nil)
+      }
+    }
     for item in due where demo != nil || item.attachment == nil {
       if demo == nil { await report(.starting(item.id)) }
       guard !Task.isCancelled else { return }
       _ = await deliver(item.id, trigger: trigger)
       await reportResult(item.id, report: report)
     }
-    guard demo == nil, let queue else { return }
-    var files = due.filter { $0.attachment != nil }[...]
-    while !files.isEmpty {
-      guard !Task.isCancelled else { return }
-      // A selection queued by Share should continue together after the user opens Uplink.
-      let batch = files.prefix(Capture.maximumFiles)
-      files = files.dropFirst(batch.count)
-      let tasks = batch.map {
-        startUpload(
-          $0.id, queue: queue, trigger: trigger,
-          userInitiated: onActivation && $0.state == .queued && $0.isUnsent && $0.reason == nil)
-      }
-      for (file, task) in zip(batch, tasks) {
-        _ = await task.value
-        await reportResult(file.id, report: report)
-      }
+    for (file, task) in zip(files, tasks) {
+      _ = await task.value
+      await reportResult(file.id, report: report)
     }
   }
 

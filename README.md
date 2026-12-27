@@ -192,7 +192,7 @@ a queued capture without discarding it.
 
 Uplink retries temporary failures while active. Opening Settings or leaving
 the app pauses new queue scans. Files already uploading can continue and retry
-up to three times within a few seconds, while iOS lets Uplink run. Going online
+up to three times after short pauses, while iOS lets Uplink run. Going online
 alone doesn’t guarantee a background refresh.
 
 Reopening Uplink or closing Settings respects the next retry time. After a

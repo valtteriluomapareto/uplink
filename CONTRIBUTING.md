@@ -475,8 +475,8 @@ and one file under 3 MB and check that neither starts a Live Activity. Interrupt
 network briefly during a batch in the background and check that it still finishes.
 Leave the network off and check whether the activity ends with **Open Uplink to finish**.
 Queue text and a file offline in Uplink, leave the app, reconnect and check that a
-background refresh can save them. Cancel a second run from the Live Activity and check History for recoverable work. Repeat with
-the device locked, a network interruption, background expiration and iOS 18.
+background refresh can save them. Cancel a second run from the Live Activity and
+check History for recoverable work. Repeat with the device locked, a network interruption, background expiration and iOS 18.
 Verify reopening does not create duplicates or restart a completed activity.
 
 With no account configured, share a 10 MB file and check that setup appears

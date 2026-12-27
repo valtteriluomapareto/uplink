@@ -79,8 +79,8 @@ final class UploadActivity {
       }
     }
     progress.begin(id, fileSize: fileSize)
-    // An older retry can be the file that makes a user's upload long enough.
-    userInitiated = userInitiated || started
+    // An older retry can make a user's upload long enough. A saved note must not count.
+    if started && fileSize != nil { userInitiated = true }
     cancellations[id] = cancel
     if #available(iOS 26, *), registered, !requested, userInitiated,
       progress.needsExtendedTime, UIApplication.shared.applicationState == .active

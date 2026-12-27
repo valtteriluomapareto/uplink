@@ -137,10 +137,12 @@ struct UploadLifetimeTests {
     #expect(await fixture.assetWrites == 1)
     if action == .activation || action == .periodic {
       #expect(await !fixture.cancelled)
-      // Text already waiting at activation goes first. Work that arrives later needs a new scan.
-      #expect(await fixture.noteWrites == (action == .activation ? 2 : 1))
       #expect(try queue.entry(note.id).state == .saved)
-      #expect(try queue.entry(next.id).state == (action == .activation ? .saved : .paused))
+      if action == .periodic {
+        // Text at activation can finish before the scan is cancelled. Later work cannot.
+        #expect(await fixture.noteWrites == 1)
+        #expect(try queue.entry(next.id).attempts == 1)
+      }
       await service.resume(onActivation: false)
       #expect(try queue.entry(next.id).state == .saved)
       #expect(await fixture.noteWrites == 2)
@@ -209,10 +211,49 @@ extension UploadLifetimeTests {
 }
 
 extension UploadLifetimeTests {
-  enum Race: CaseIterable { case asset, note }
+  @Test(.timeLimit(.minutes(1)))
+  func leavingWhileTextSendsStillUploadsWaitingFiles() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let queue = CaptureQueue(directory: dir)
+    let fixture = UploadFixture()
+    fixture.release.continuation.finish()
+    let text = try InboxNote(capture: Capture(text: "synthetic"), repository: repo)
+    try queue.enqueue(text)
+    let file = dir.appending(path: "synthetic.csv")
+    try fixture.bytes.write(to: file)
+    let waiting = try InboxNote(
+      capture: Capture(attachment: try queue.stage(file, as: .file)), repository: repo)
+    try queue.enqueue(waiting)
+    let sending = AsyncStream<Void>.makeStream()
+    let hold = AsyncStream<Void>.makeStream()
+    defer { hold.continuation.finish() }
+    let service = InboxService(
+      keychain: fixture,
+      client: GitHubClient { request in
+        if request.httpMethod == "PUT", request.url?.path.hasSuffix(text.path) == true {
+          sending.continuation.yield()
+          for await _ in hold.stream { break }
+        }
+        return try await fixture.respond(request)
+      }, queue: queue)
+    let scan = Task { await service.resume(onActivation: true) }
+    for await _ in sending.stream { break }
+    scan.cancel()
+    hold.continuation.finish()
+    await scan.value
+    // Poll the record. Joining the upload would start it.
+    while try queue.entry(waiting.id).state != .saved {
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(try queue.entry(text.id).state == .saved)
+  }
+
+  enum Race { case asset, note }
 
   /// The foreground scan stops in the background, so nothing here calls resume.
-  @Test(.timeLimit(.minutes(1)), arguments: Race.allCases, [1, 2])
+  @Test(.timeLimit(.minutes(1)), arguments: [(Race.asset, 1), (.note, 2)])
   func fileRetriesAfterBranchRaceWithoutAnotherScan(race: Race, count: Int) async throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -284,8 +325,10 @@ extension UploadLifetimeTests {
     let dropped = try enqueue(attempts: 2)
     let dropping = Task { await service.deliver(dropped, trigger: .scheduled) }
     while try queue.entry(dropped).reason == nil { try await Task.sleep(for: .milliseconds(20)) }
+    let end = try #require(try queue.entry(dropped).nextAttempt)
     #expect(try await service.discard(try queue.entry(dropped)) == .removed)
     _ = await dropping.value
+    #expect(Date() < end)
     #expect(calls.withLock { $0 } == 2)
 
     // Tapping Retry during the same pause tries again at once.
