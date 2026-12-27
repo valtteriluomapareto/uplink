@@ -129,7 +129,7 @@ files in the editor keeps your text and comment.
 | Uplink | Over 10 MB through 40 MB | Turn on **Settings → Allow large attachments**, then use the paperclip and **Save to GitHub**. |
 
 Wait for the batch to be queued before leaving the editor. Uplink uploads
-up to two captures at once. Check **History** for each result. If local storage
+one file at a time. Check **History** for each result. If local storage
 runs out while queuing, the editor keeps the remaining files for you to retry.
 
 1 MB means 1,000,000 bytes. If another app shares only a filename, local URL
@@ -141,7 +141,7 @@ The 40 MB option is off by default. Turning it off leaves previously accepted
 files available for upload and retry. The share sheet always has a 10 MB limit.
 
 Each 40 MB upload needs about 53 MB of temporary space in addition to the
-local file. Two simultaneous uploads can use about 106 MB of temporary space.
+local file.
 Uploading and verifying each 40 MB file transfers about 93 MB before retries.
 Large files increase repository size, and repository rules may set a lower limit.
 
@@ -149,16 +149,16 @@ Large files increase repository size, and repository rules may set a lower limit
 
 **From Share**, Uplink starts uploading while the sheet is open. For a batch
 or a file over 1 MB, you can tap **Done** once the files are queued on your
-iPhone. This can interrupt the current attempt. Uplink requests a background
-refresh for unfinished shared files, so they can finish without you opening
-the app. iOS chooses when to run it and may skip it. The phone must be
-unlocked and online. If you need the files right away, wait for **Saved to
-GitHub** in Share or open Uplink and check **History**. Share does not start
-a Live Activity. In the local demo, open Uplink to finish queued saves.
+iPhone. This can interrupt the current attempt. If you need the files right
+away, wait for **Saved to GitHub** in Share or open Uplink and check
+**History**. Share does not start a Live Activity. In the local demo, open
+Uplink to finish queued saves.
 
-**From Uplink**, you can switch apps during an upload. On **iOS 26 or later**, when the system
-grants extended background time, a Live Activity shows progress and the number
-of captures saved. It omits filenames, text and destination details. Cancelling
+**From Uplink**, you can switch apps during an upload. On **iOS 26 or later**,
+Uplink asks for extended background time for a batch of files or one file over
+3 MB. When iOS grants it, a Live Activity shows progress and the number of
+captures saved. It omits filenames, text and destination details. iOS decides
+how large it appears. Text and one smaller file upload without it. Cancelling
 the activity stops the current attempt. Unfinished captures stay on this iPhone
 and can retry automatically. To stop retries, discard the capture from History.
 
@@ -167,6 +167,11 @@ to finish in the background. Keep your iPhone unlocked so Uplink can verify
 files and read the Keychain. Locking your iPhone, force-quitting Uplink or
 running out of background time can interrupt uploads. Unlock and reopen Uplink
 to resume, then check History for **Saved**.
+
+**Later**, a background refresh can send text and files up to 10 MB that are
+still unfinished, without you opening Uplink. iOS chooses when to run it and
+may skip it. The phone must be unlocked and online. Larger files wait until
+you open Uplink.
 
 ## Offline saves
 
@@ -186,8 +191,9 @@ a queued capture without discarding it.
 <summary>When uploads resume</summary>
 
 Uplink retries temporary failures while active. Opening Settings or leaving
-the app pauses new queue scans. Uploads already scheduled for a batch can
-continue. Going online alone doesn’t guarantee a background refresh.
+the app pauses new queue scans. Files already uploading can continue and retry
+up to three times after short pauses, while iOS lets Uplink run. Going online
+alone doesn’t guarantee a background refresh.
 
 Reopening Uplink or closing Settings respects the next retry time. After a
 GitHub rate limit, Uplink waits a minute before retrying. An interrupted

@@ -8,6 +8,7 @@ xcuserdata/
 .swiftpm/
 .swiftlint_cache/
 *.xcconfig.local
+__pycache__/
 .env
 *.p8
 .bundle/

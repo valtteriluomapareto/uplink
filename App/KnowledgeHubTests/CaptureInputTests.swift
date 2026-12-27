@@ -178,7 +178,6 @@ extension CaptureInputTests {
     let entries = try await service.entries()
     #expect(entries.map(\.id) == [note.id])
     #expect(entries.first?.state == .paused)
-    #expect(entries.first?.sharedFile == true)
     #expect(try Data(contentsOf: queue.payload(note.id)) == bytes)
     let app = InboxService(
       keychain: AccountKeychain(service: "test-\(UUID())"),

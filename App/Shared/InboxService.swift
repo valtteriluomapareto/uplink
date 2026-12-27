@@ -165,9 +165,9 @@ actor InboxService {
   func submit(_ note: InboxNote, recheck: Bool) async -> SaveOutcome {
     guard let queue else { return .failed(.storage) }
     if !recheck {
-      let sharedFile = fromExtension && demo == nil && note.attachment != nil
-      do { try queue.enqueue(note, sharedFile: sharedFile) } catch { return .failed(.storage) }
-      if sharedFile { scheduleRefresh() }
+      do { try queue.enqueue(note) } catch { return .failed(.storage) }
+      // Closing Share can end the process, so ask for a later pass before sending.
+      if fromExtension { scheduleRefresh() }
     }
     // First show the durable receipt. The editor starts the transfer from there.
     if fromExtension, note.attachment?.info.requiresApp == true, !recheck || demo != nil {
@@ -187,11 +187,11 @@ actor InboxService {
     }
     var ids: [UUID] = []
     for note in notes {
-      do { try queue.enqueue(note, sharedFile: fromExtension && demo == nil) } catch { break }
+      do { try queue.enqueue(note) } catch { break }
       ids.append(note.id)
     }
     if fromExtension {
-      if demo == nil && !ids.isEmpty { scheduleRefresh() }
+      if !ids.isEmpty { scheduleRefresh() }
     } else {
       for id in ids {
         if let demo {
@@ -210,7 +210,11 @@ actor InboxService {
       // The note was already enqueued. Preserve that distinction on a local write error.
       do { return try demo.save(id) } catch { return .unconfirmed }
     }
-    if let active = uploads[id] { return await active.value }
+    if let active = uploads[id] {
+      // Retry should not wait out a pause between automatic attempts.
+      if trigger == .manual { pauses[id]?.cancel() }
+      return await active.value
+    }
     let task = startUpload(id, queue: queue, trigger: trigger, userInitiated: trigger == .manual)
     guard trigger == .manual else { return await task.value }
     return await withTaskCancellationHandler {
@@ -222,47 +226,98 @@ actor InboxService {
 
   // Register before yielding. Scheduled work survives the scene task going away, and a
   // foreground scan or History retry joins the original transfer instead of reclaiming it.
+  @discardableResult
   private func startUpload(
     _ id: UUID, queue: CaptureQueue, trigger: CaptureQueue.Trigger, userInitiated: Bool
   ) -> Task<SaveOutcome, Never> {
     if let active = uploads[id] { return active }
     let task = Task {
-      defer { uploads[id] = nil }
+      let file = (try? queue.entry(id))?.attachment
       #if UPLINK_APP
         var client = self.client
         let live = self === InboxService.shared && !fromExtension
         if live, let owner = uploads[id] {
-          await UploadActivity.shared.begin(id, userInitiated: userInitiated) { owner.cancel() }
+          await UploadActivity.shared.begin(
+            id, fileSize: file?.size, userInitiated: userInitiated
+          ) { owner.cancel() }
           client = client.reportingProgress { percent in
             Task { @MainActor in UploadActivity.shared.update(id, percent: percent) }
           }
         }
       #endif
-      let outcome = await transfer(id, queue: queue, trigger: trigger, client: client)
+      var manual = trigger == .manual
+      var outcome = await transfer(
+        id, file: file != nil, queue: queue, trigger: trigger, client: client)
+      // The foreground scan stops with the scene, so retry here while iOS lets the app run.
+      for _ in 0..<3 where !manual {
+        guard let delay = retryDelay(id, queue: queue) else { break }
+        manual = await !pause(id, for: delay)
+        guard !Task.isCancelled else { break }
+        outcome = await transfer(
+          id, file: true, queue: queue, trigger: manual ? .manual : .scheduled, client: client)
+      }
+      if manual, retryDelay(id, queue: queue) != nil {
+        // Show this result now. The same activity continues with the automatic retries.
+        uploads[id] = nil
+        startUpload(id, queue: queue, trigger: .scheduled, userInitiated: userInitiated)
+        return outcome
+      }
       #if UPLINK_APP
         if live { await UploadActivity.shared.finish(id, outcome: outcome) }
       #endif
+      uploads[id] = nil
       return outcome
     }
     uploads[id] = task
     return task
   }
 
-  // Two transfers bound both local Base64 scratch space and competing GitHub commits.
-  // Wait before claiming a record so a backlog never consumes its lease.
-  private var transferring = 0
+  private var pauses: [UUID: Task<Void, any Error>] = [:]
+
+  /// Wait out the queue's first short delays (2, 4 and 8 seconds), but never a rate limit.
+  /// Text uploads quickly, and a scan sends it one at a time, so it waits for the next scan.
+  private func retryDelay(_ id: UUID, queue: CaptureQueue) -> TimeInterval? {
+    guard !Task.isCancelled, !fromExtension, let entry = try? queue.entry(id),
+      entry.attachment != nil, entry.state == .queued || entry.state == .unconfirmed,
+      let delay = entry.nextAttempt?.timeIntervalSinceNow, delay <= 8
+    else { return nil }
+    return max(0, delay)
+  }
+
+  /// False when a manual retry ended the pause early, or the upload was cancelled.
+  private func pause(_ id: UUID, for delay: TimeInterval) async -> Bool {
+    // Land just after the deadline so the queue accepts the claim.
+    let timer = Task { try await Task.sleep(for: .seconds(delay + 0.05)) }
+    pauses[id] = timer
+    defer { pauses[id] = nil }
+    return await withTaskCancellationHandler {
+      (try? await timer.value) != nil
+    } onCancel: {
+      timer.cancel()
+    }
+  }
+
+  // Parallel writes to one branch conflict on GitHub, so files take turns. Text skips the
+  // line rather than wait for a large file. Wait before claiming a record so a backlog
+  // never consumes its lease.
+  private var sendingFile = false
   private var waiting: [CheckedContinuation<Void, Never>] = []
 
   private func transfer(
-    _ id: UUID, queue: CaptureQueue, trigger: CaptureQueue.Trigger, client: GitHubClient
+    _ id: UUID, file: Bool, queue: CaptureQueue, trigger: CaptureQueue.Trigger,
+    client: GitHubClient
   ) async -> SaveOutcome {
-    if transferring < 2 {
-      transferring += 1
-    } else {
-      await withCheckedContinuation { waiting.append($0) }
+    if file {
+      if sendingFile {
+        await withCheckedContinuation { waiting.append($0) }
+      } else {
+        sendingFile = true
+      }
     }
     defer {
-      if waiting.isEmpty { transferring -= 1 } else { waiting.removeFirst().resume() }
+      if file {
+        if waiting.isEmpty { sendingFile = false } else { waiting.removeFirst().resume() }
+      }
     }
     guard !Task.isCancelled else { return .queued }
     return await queue.deliver(id, client: client, trigger: trigger) { [keychain] in
@@ -270,57 +325,58 @@ actor InboxService {
     }
   }
 
+  /// Work iOS can finish in a short background refresh, oldest first. Larger files would
+  /// use mobile data on every pass without finishing.
+  private nonisolated func refreshable(_ entries: [QueueEntry]) -> [QueueEntry] {
+    entries.reversed().filter {
+      $0.isDue(at: .distantFuture) && ($0.attachment?.size ?? 0) <= AttachmentInfo.limit
+    }
+  }
+
+  /// Call synchronously when leaving the app. iOS may suspend it soon after.
+  nonisolated func requestRefresh() {
+    guard demo == nil, let snapshot = try? queue?.snapshot(),
+      !refreshable(snapshot.entries).isEmpty
+    else { return }
+    scheduleRefresh()
+  }
+
   /// A refresh owns only its own attempts. Never join or cancel a foreground upload.
-  func refreshSharedFiles() async -> Bool {
+  func refreshUnfinished() async -> Bool {
     guard !fromExtension, demo == nil, !Task.isCancelled, let snapshot = try? snapshot()
     else { return false }
     let now = Date()
-    let pending = snapshot.entries.reversed().filter {
-      $0.sharedFile == true && $0.isDue(at: .distantFuture)
-    }
-    let due = pending.filter { $0.isDue(at: now) && uploads[$0.id] == nil }
-    // A single request can cover multiple selections. If an owner renewed its
-    // lease or iOS interrupts the pass, give the remaining work another chance.
-    let complete = await sendSharedFiles(due.map(\.id))
-    if due.count < pending.count || Task.isCancelled || (!complete && transferring > 0) {
-      scheduleRefresh()
-    }
+    let due = refreshable(snapshot.entries).filter { $0.isDue(at: now) }
+      .sorted { ($0.attachment?.size ?? 0) < ($1.attachment?.size ?? 0) }
+    let complete = await sendInTurn(due.map(\.id))
+    requestRefresh()
     return complete && !snapshot.hasUnreadable
   }
 
-  /// Structured children stop with Share or the refresh deadline. A concurrent app
-  /// scan must win the same on-disk claim before either process can send a request.
+  /// Runs in the caller's task, so it stops with Share or the refresh deadline. A concurrent
+  /// app scan must win the same on-disk claim before either process can send a request.
   @discardableResult
-  func sendSharedFiles(
+  func sendInTurn(
     _ ids: [UUID], report: @MainActor @Sendable (QueueEntry) -> Void = { _ in }
   ) async -> Bool {
     guard demo == nil, let queue else { return false }
-    if ids.isEmpty { return true }
-    guard transferring < 2 else { return false }
-    return await withTaskGroup(of: QueueEntry?.self) { group in
-      var pending = ids.makeIterator()
-      for _ in 0..<(2 - transferring) {
-        guard let id = pending.next() else { break }
-        group.addTask { await self.sendSharedFile(id, queue: queue) }
+    var complete = true
+    for id in ids {
+      guard !Task.isCancelled else { return false }
+      // Skip a file while the app sends another. Waiting could outlast the deadline.
+      guard uploads[id] == nil, let entry = try? queue.entry(id),
+        entry.attachment == nil || !sendingFile
+      else {
+        complete = false
+        continue
       }
-      var complete = true
-      for await item in group {
-        if let item { await report(item) }
-        if item?.state != .saved { complete = false }
-        if !Task.isCancelled, let id = pending.next() {
-          group.addTask { await self.sendSharedFile(id, queue: queue) }
-        }
-      }
-      return complete && !Task.isCancelled
+      _ = await transfer(
+        id, file: entry.attachment != nil, queue: queue, trigger: .scheduled, client: client)
+      let latest = try? queue.entry(id)
+      if let latest { await report(latest) }
+      if latest?.state != .saved { complete = false }
     }
-  }
-
-  private func sendSharedFile(_ id: UUID, queue: CaptureQueue) async -> QueueEntry? {
-    guard !Task.isCancelled, transferring < 2, uploads[id] == nil,
-      let entry = try? queue.entry(id), entry.sharedFile == true
-    else { return nil }
-    _ = await transfer(id, queue: queue, trigger: .scheduled, client: client)
-    return try? queue.entry(id)
+    return complete && !Task.isCancelled
   }
 
   func entry(_ id: UUID) throws -> QueueEntry {
@@ -384,32 +440,29 @@ actor InboxService {
     pendingActivation = false
     await report(scan)
     let trigger: CaptureQueue.Trigger = onActivation ? .activation : .scheduled
-    var due = items.reversed().filter { item in
+    let due = items.reversed().filter { item in
       uploads[item.id] == nil && (item.isDue(at: Date()) || (onActivation && item.state == .paused))
-    }[...]
-    while let item = due.popFirst() {
-      guard !Task.isCancelled else { return }
-      if let queue, demo == nil, item.attachment != nil {
-        // A selection queued by Share should continue together after the user opens Uplink.
-        var files = [item]
-        while files.count < Capture.maximumFiles, let next = due.first, next.attachment != nil {
-          files.append(due.removeFirst())
-        }
-        let tasks = files.map {
-          startUpload(
-            $0.id, queue: queue, trigger: trigger,
-            userInitiated: onActivation && $0.state == .queued && $0.isUnsent && $0.reason == nil)
-        }
-        for (file, task) in zip(files, tasks) {
-          _ = await task.value
-          await reportResult(file.id, report: report)
-        }
-      } else {
-        if demo == nil { await report(.starting(item.id)) }
-        guard !Task.isCancelled else { return }
-        _ = await deliver(item.id, trigger: trigger)
-        await reportResult(item.id, report: report)
+    }
+    // Register files first so they continue if the scene goes away while text is sending.
+    // They take turns, and text does not wait for them.
+    let files = demo == nil ? due.filter { $0.attachment != nil } : []
+    var tasks: [Task<SaveOutcome, Never>] = []
+    if let queue {
+      tasks = files.map {
+        startUpload(
+          $0.id, queue: queue, trigger: trigger,
+          userInitiated: onActivation && $0.state == .queued && $0.isUnsent && $0.reason == nil)
       }
+    }
+    for item in due where demo != nil || item.attachment == nil {
+      if demo == nil { await report(.starting(item.id)) }
+      guard !Task.isCancelled else { return }
+      _ = await deliver(item.id, trigger: trigger)
+      await reportResult(item.id, report: report)
+    }
+    for (file, task) in zip(files, tasks) {
+      _ = await task.value
+      await reportResult(file.id, report: report)
     }
   }
 

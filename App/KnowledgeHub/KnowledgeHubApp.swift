@@ -73,6 +73,9 @@ private struct MainCapture: View {
         session: editor.session, history: CaptureHistory(service: editor.service),
         onDiscard: editor.discarded)
     }
+    .onChange(of: phase) {
+      if phase == .background { editor.service.requestRefresh() }
+    }
     .task(id: phase == .active && settings == nil) {
       guard phase == .active && settings == nil else { return }
       await editor.refresh()
