@@ -61,7 +61,7 @@ scripts/hub.sh shot --fixture history-mixed
 | --- | --- |
 | **new-capture** | Connected editor with a sample note and comment |
 | **saved** | Confirmed save through a simulated GitHub receipt |
-| **history-mixed** | Queued, unconfirmed and saved entries in descending time order |
+| **history-mixed** | A queued file, an unconfirmed text and a saved link in descending time order |
 | **repository-picker** | Two private repositories, neither selected |
 | **attachment-large** | Shared editor with a generated 2.4 MB PDF |
 | **save-unconfirmed** | Lost GitHub response, one pending note and Check and retry |
@@ -410,6 +410,12 @@ Check that Close warns before losing edits, that updating the token starts maske
 after Back, and that setup preserves a draft. With a slow connection, go back
 during discovery and check that late results do not reopen the picker. Try an
 interrupted save, verify its displayed path, and retry without creating a duplicate.
+
+Save a link with and without a title, a photo, a file and a text. In History,
+check that each row names its capture, wraps at accessibility text sizes and
+keeps its title after saving and relaunching. VoiceOver should read the title,
+type, status and time as one item. Upgrade from the App Store version with one
+saved and one offline capture. Only the offline one should gain a title.
 
 In History, confirm that saved and unsent captures show no path, and that touch
 and hold and the VoiceOver action **Copy path** copy the note’s path. Where a

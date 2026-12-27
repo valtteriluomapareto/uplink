@@ -30,4 +30,16 @@ struct HistoryRowTests {
     #expect(entry(.paused, reason: .accessDenied, sent: true, verified: true).showsPath)
     #expect(entry(.failed, reason: .missingAttachment).showsPath)
   }
+
+  @Test func destinationHidesOnlyWhenItAddsNothing() throws {
+    let old = entry(.saved, sent: true)
+    let note = try InboxNote(capture: Capture(text: "Ride"), repository: old.repository)
+    var titled = old
+    titled.summary = CaptureSummary(note: note.bytes, id: note.id, attachment: nil)
+    #expect(!titled.showsDestination(amongSeveral: false))
+    #expect(titled.showsDestination(amongSeveral: true))
+    #expect(old.showsDestination(amongSeveral: false))
+    titled.state = .queued
+    #expect(titled.showsDestination(amongSeveral: false))
+  }
 }

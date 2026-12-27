@@ -200,9 +200,22 @@ failures pause uploads until you restore access.
 
 On **New capture**, tap the clock or the upload summary to open **History**.
 The summary shows counts without note contents. History lists captures from
-both the app and share sheet, newest first, with their original time, repository
-and branch. The path appears when you may need to find or restore a file on
-GitHub. For any other capture, touch and hold it and tap **Copy path**.
+both the app and share sheet, newest first. Each row shows what you captured.
+
+| Capture | First line | Second line |
+| --- | --- | --- |
+| Link | Title or shared text | Site name |
+| Photo or file | Original filename | File type |
+| Text | First line of the text | |
+
+Titles stop at about 100 characters and shorten full web addresses to the site
+name. A link without a title shows only its site. The status and original time
+follow. Unsaved captures also show their repository and branch. Saved ones do
+when the list has more than one destination. Captures saved before Uplink kept
+titles show their status, time and destination.
+
+The path appears when you may need to find or restore a file on GitHub. For any
+other capture, touch and hold it and tap **Copy path**.
 
 | What you see | What to do |
 | --- | --- |
@@ -252,7 +265,10 @@ have reached the old branch, Uplink checks there first to avoid a second copy.
 The app and share extension keep the token in the device-only Keychain and
 pending captures in protected App Group storage excluded from backups. Once
 GitHub confirms a save, Uplink replaces the local body and file with a receipt
-containing the ID, time and destination.
+containing the ID, time, destination and the lines that identify the capture in
+History. These can include a page title, site name, filename or the first line
+of shared or typed text. Receipts stay after you disconnect or change repository, until you
+clear them. They use the same protected storage, excluded from backups.
 
 - **Disconnect** removes the token from this iPhone and keeps pending captures.
   Revoke the token separately on GitHub. An in-flight request may finish.
@@ -262,7 +278,8 @@ containing the ID, time and destination.
   local attachment after confirmation. If Uplink can’t rule out an upload, it
   warns that this may be your only copy and shows the path to check first.
   It’s unavailable during an active upload or conflict check.
-- **Clear completed history** removes only local receipts for saved captures.
+- **Clear completed history** removes only local receipts for saved captures,
+  including their titles.
 
 None of these actions deletes files on GitHub. Deleting the app can remove
 pending captures.

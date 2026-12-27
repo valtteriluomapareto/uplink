@@ -163,13 +163,24 @@
           items.first?.id == editor.session.note?.id, await transport.calls == 3
         else { throw CaptureFailure.rejected }
       case .historyMixed:
-        for index in 1...3 {
+        let list = directory.appending(path: "Packing list.txt")
+        defer { try? FileManager.default.removeItem(at: list) }
+        try Data("Pump, spare tube, lights".utf8).write(to: list)
+        // The transport accepts notes only, so the file belongs to the capture that stays queued.
+        let captures = [
+          Capture(attachment: try queue.stage(list, as: .file)),
+          Capture(text: "Compare the gearing and tyre clearance with my current bike."),
+          Capture(
+            text: "https://example.com/coast-road", sharedText: "Coast road cycling guide",
+            sourceURL: URL(string: "https://example.com/coast-road")),
+        ]
+        for (index, capture) in zip(1..., captures) {
           guard let id = UUID(uuidString: "00000000-0000-4000-8000-00000000000\(index)") else {
             throw CaptureFailure.invalidCapture
           }
           try queue.enqueue(
             InboxNote(
-              capture: Capture(text: "Ride notes"), repository: repo, id: id,
+              capture: capture, repository: repo, id: id,
               created: Date(timeIntervalSince1970: 1_780_000_000 - Double(index * 3600))))
           if index > 1 { _ = await service.deliver(id) }
         }
