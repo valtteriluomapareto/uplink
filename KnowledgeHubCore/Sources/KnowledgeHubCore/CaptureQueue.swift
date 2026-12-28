@@ -40,7 +40,7 @@ public struct QueueEntry: Codable, Identifiable, Sendable {
     }
   }
 
-  public internal(set) var attempts = 0
+  var attempts = 0
   public internal(set) var uncertain = false
 
   public func isCheckingConflict(at date: Date) -> Bool {

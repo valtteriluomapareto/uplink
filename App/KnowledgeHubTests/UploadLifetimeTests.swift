@@ -696,13 +696,62 @@ extension UploadLifetimeTests {
     #expect(first.isCancelled)
     #expect(try queue.entry(waiting.id).attempts == 0)
     var retry = try queue.read(text.id)
-    retry.nextAttempt = .distantPast
+    retry.nextAttempt = Date(timeIntervalSinceNow: -1)
     try queue.write(retry)
     let second = Task { await service.refreshUnfinished() }
     #expect(await !second.value)
     #expect(second.isCancelled)
     #expect(try queue.entry(waiting.id).state == .saved)
     #expect(try queue.entry(text.id).attempts == 2)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func offlineAttemptsDoNotPutNoteBehindSlowFile() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let queue = CaptureQueue(directory: dir)
+    let fixture = UploadFixture()
+    // Uplink retried this note many times while it was open and offline.
+    let text = try InboxNote(capture: Capture(text: "offline"), repository: repo)
+    try queue.enqueue(text)
+    var tried = try queue.read(text.id)
+    tried.attempts = 8
+    tried.nextAttempt = Date(timeIntervalSinceNow: -60)
+    try queue.write(tried)
+    let file = dir.appending(path: "synthetic.csv")
+    try fixture.bytes.write(to: file)
+    let slow = try InboxNote(
+      capture: Capture(attachment: try queue.stage(file, as: .file)), repository: repo)
+    try queue.enqueue(slow)
+    let uploading = AsyncStream<Void>.makeStream()
+    let service = InboxService(
+      keychain: fixture,
+      client: GitHubClient { request in
+        // The file never finishes before the refresh expires.
+        if request.httpMethod == "PUT", request.url?.path.contains("/inbox/assets/") == true {
+          uploading.continuation.yield()
+          try await Task.sleep(for: .seconds(60))
+        }
+        return try await fixture.respond(request)
+      }, queue: queue)
+    var uploads = uploading.stream.makeAsyncIterator()
+
+    let first = Task { await service.refreshUnfinished() }
+    _ = await uploads.next()
+    first.cancel()
+    #expect(await !first.value)
+    #expect(try queue.entry(text.id).attempts == 8)
+    var retry = try queue.read(slow.id)
+    retry.nextAttempt = Date(timeIntervalSinceNow: -1)
+    try queue.write(retry)
+
+    let second = Task { await service.refreshUnfinished() }
+    _ = await uploads.next()
+    second.cancel()
+    #expect(await !second.value)
+    #expect(try queue.entry(text.id).state == .saved)
+    #expect(try queue.entry(slow.id).attempts == 2)
   }
 }
 

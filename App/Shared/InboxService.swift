@@ -349,8 +349,11 @@ actor InboxService {
     let now = Date()
     let due = refreshable(snapshot.entries).filter { $0.isDue(at: now) }
       .sorted {
-        // A slow capture can exhaust every refresh. Give the others a turn first.
-        if $0.attempts != $1.attempts { return $0.attempts < $1.attempts }
+        // A slow capture can exhaust every refresh, so a new try sends it to the back. Don't
+        // compare attempt counts. They include quick offline failures in the foreground.
+        let first = $0.nextAttempt ?? .distantPast
+        let second = $1.nextAttempt ?? .distantPast
+        if first != second { return first < second }
         return ($0.attachment?.size ?? 0) < ($1.attachment?.size ?? 0)
       }
     let complete = await sendInTurn(due.map(\.id))
