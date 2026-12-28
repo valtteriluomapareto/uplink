@@ -705,3 +705,40 @@ extension UploadLifetimeTests {
     #expect(try queue.entry(text.id).attempts == 2)
   }
 }
+
+extension UploadLifetimeTests {
+  @MainActor @Test(arguments: [false, true])
+  func discardRemovesWaitingAndInterruptedFiles(alreadyFinished: Bool) {
+    let activity = UploadActivity()
+    let kept = UUID()
+    let dropped = UUID()
+    activity.begin(kept, fileSize: 1, userInitiated: false) {}
+    activity.begin(dropped, fileSize: 1, userInitiated: false) {}
+    activity.update(dropped, percent: 45)
+    if alreadyFinished { activity.finish(dropped, outcome: .unconfirmed) }
+    activity.discard(dropped)
+    activity.update(dropped, percent: 90)
+    activity.finish(dropped, outcome: .queued)
+    #expect(!activity.progress.needsExtendedTime)
+    #expect(activity.progress.completed == 0)
+    activity.finish(kept, outcome: .saved(commit: nil))
+    #expect(activity.progress.finished)
+    #expect(activity.progress.interrupted == 0)
+    #expect(activity.progress.subtitle(ended: true) == "1 of 1 saved")
+  }
+
+  @MainActor @Test func discardLastFileIgnoresCancelledStart() async {
+    let activity = UploadActivity()
+    let id = UUID()
+    activity.begin(id, fileSize: 4_000_000, userInitiated: false) {}
+    activity.discard(id)
+    let late = Task { @MainActor in
+      withUnsafeCurrentTask { $0?.cancel() }
+      activity.begin(id, fileSize: 4_000_000, userInitiated: false) {}
+    }
+    await late.value
+    #expect(activity.progress.finished)
+    #expect(activity.progress.total == 0)
+    #expect(activity.progress.subtitle(ended: true) == "Upload discarded")
+  }
+}
