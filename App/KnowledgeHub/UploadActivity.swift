@@ -21,7 +21,8 @@ struct UploadProgress {
 
   /// An unsaved capture may still retry, so ask for help only once uploading has ended.
   func subtitle(ended: Bool = false) -> String {
-    "\(saved) of \(total) saved" + (ended && saved < total ? " · Open Uplink to finish" : "")
+    if ended && total == 0 { return "Upload discarded" }
+    return "\(saved) of \(total) saved" + (ended && saved < total ? " · Open Uplink to finish" : "")
   }
 
   /// A retry can take over a capture that is still pending. Keep its progress.
@@ -35,6 +36,12 @@ struct UploadProgress {
     pending[id] = min(99, percent)
   }
 
+  mutating func discard(_ id: UUID) {
+    pending[id] = nil
+    incomplete[id] = nil
+    fileSizes[id] = nil
+  }
+
   mutating func finish(_ id: UUID, outcome: SaveOutcome) {
     guard let percent = pending.removeValue(forKey: id) else { return }
     fileSizes[id] = nil
@@ -46,7 +53,7 @@ struct UploadProgress {
 @MainActor
 final class UploadActivity {
   static let shared = UploadActivity()
-  private var progress = UploadProgress()
+  private(set) var progress = UploadProgress()
   private var cancellations: [UUID: @Sendable () -> Void] = [:]
   private var grace: UIBackgroundTaskIdentifier = .invalid
   private var continued: BGTask?
@@ -70,6 +77,8 @@ final class UploadActivity {
     _ id: UUID, fileSize: Int?, userInitiated started: Bool,
     cancel: @escaping @Sendable () -> Void
   ) {
+    // A discard can cancel the owner while it waits for the main actor.
+    guard !Task.isCancelled else { return }
     if progress.finished {
       progress = UploadProgress()
       userInitiated = false
@@ -129,6 +138,17 @@ final class UploadActivity {
   func finish(_ id: UUID, outcome: SaveOutcome) {
     guard cancellations.removeValue(forKey: id) != nil else { return }
     progress.finish(id, outcome: outcome)
+    publishOrEnd()
+  }
+
+  func discard(_ id: UUID) {
+    let previous = progress.total
+    cancellations[id] = nil
+    progress.discard(id)
+    if progress.total != previous { publishOrEnd() }
+  }
+
+  private func publishOrEnd() {
     if progress.finished { end(success: progress.interrupted == 0) } else { publish() }
   }
 
