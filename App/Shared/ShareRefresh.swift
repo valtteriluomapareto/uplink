@@ -38,8 +38,6 @@ enum ShareRefresh {
           return
         }
         let success = await InboxService.shared.refreshUnfinished()
-        // A locked phone hides the queue, so the pass cannot tell whether work is left.
-        if !UIApplication.shared.isProtectedDataAvailable { schedule() }
         task.expirationHandler = nil
         task.setTaskCompleted(success: success && !Task.isCancelled)
       }

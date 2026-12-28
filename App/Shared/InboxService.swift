@@ -346,8 +346,11 @@ actor InboxService {
   func refreshUnfinished() async -> Bool {
     guard !fromExtension, demo == nil, !Task.isCancelled, let snapshot = try? snapshot()
     else { return false }
+    let unfinished = refreshable(snapshot.entries)
+    // Ask for the next pass first. iOS can end the app before this one returns.
+    if !unfinished.isEmpty { scheduleRefresh() }
     let now = Date()
-    let due = refreshable(snapshot.entries).filter { $0.isDue(at: now) }
+    let due = unfinished.filter { $0.isDue(at: now) }
       .sorted {
         // A slow capture can exhaust every refresh, so a new try sends it to the back. Don't
         // compare attempt counts. They include quick offline failures in the foreground.
@@ -357,7 +360,6 @@ actor InboxService {
         return ($0.attachment?.size ?? 0) < ($1.attachment?.size ?? 0)
       }
     let complete = await sendInTurn(due.map(\.id))
-    requestRefresh()
     return complete && !snapshot.hasUnreadable
   }
 

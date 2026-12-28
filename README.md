@@ -170,11 +170,10 @@ running out of background time can interrupt uploads. Unlock and reopen Uplink
 to resume, then check History for **Saved**.
 
 **Later**, a background refresh can send text and files up to 10 MB that are
-still unfinished, without you opening Uplink. New captures go first, then
-those that have waited longest since their last attempt, so a slow upload
-can’t use up every refresh. iOS chooses when to run the refresh and may skip
-it. The phone must be unlocked and online. Larger files wait until you open
-Uplink.
+still unfinished, without you opening Uplink. Captures take turns, so a slow
+upload can’t use up every refresh. iOS chooses when to run the refresh and
+may skip it. The phone must be unlocked and online. Larger files wait until
+you open Uplink.
 
 ## Offline saves
 

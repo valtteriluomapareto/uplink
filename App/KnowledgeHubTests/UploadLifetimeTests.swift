@@ -530,6 +530,8 @@ extension UploadLifetimeTests {
     for await _ in background.started.stream { break }
     // The smallest capture went first. The app's own files need no mark from Share.
     #expect(try queue.entry(text).state == .saved)
+    // The next pass is already requested if iOS ends the app during this one.
+    #expect(requests.withLock { $0 } == 1)
     refreshing.cancel()
     background.release.continuation.finish()
     #expect(await !refreshing.value)
@@ -599,7 +601,10 @@ extension UploadLifetimeTests {
     for id in result.ids { _ = await app.deliver(id, trigger: .scheduled) }
     #expect(await app.refreshUnfinished())
     #expect(try queue.entry(waiting.id).state == .saved)
-    #expect(requests.withLock { $0 } == 3)
+    #expect(requests.withLock { $0 } == 4)
+    // The extra pass finds nothing to send, so the requests stop.
+    #expect(await app.refreshUnfinished())
+    #expect(requests.withLock { $0 } == 4)
   }
 }
 
