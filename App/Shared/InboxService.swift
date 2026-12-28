@@ -232,11 +232,12 @@ actor InboxService {
   ) -> Task<SaveOutcome, Never> {
     if let active = uploads[id] { return active }
     let task = Task {
-      let file = (try? queue.entry(id))?.attachment
+      let entry = try? queue.entry(id)
+      let file = entry?.attachment
       #if UPLINK_APP
         var client = self.client
         let live = self === InboxService.shared && !fromExtension
-        if live, let owner = uploads[id] {
+        if live, entry != nil, let owner = uploads[id] {
           await UploadActivity.shared.begin(
             id, fileSize: file?.size, userInitiated: userInitiated
           ) { owner.cancel() }
@@ -345,11 +346,20 @@ actor InboxService {
   func refreshUnfinished() async -> Bool {
     guard !fromExtension, demo == nil, !Task.isCancelled, let snapshot = try? snapshot()
     else { return false }
+    let unfinished = refreshable(snapshot.entries)
+    // Ask for the next pass first. iOS can end the app before this one returns.
+    if !unfinished.isEmpty { scheduleRefresh() }
     let now = Date()
-    let due = refreshable(snapshot.entries).filter { $0.isDue(at: now) }
-      .sorted { ($0.attachment?.size ?? 0) < ($1.attachment?.size ?? 0) }
+    let due = unfinished.filter { $0.isDue(at: now) }
+      .sorted {
+        // A slow capture can exhaust every refresh, so a new try sends it to the back. Don't
+        // compare attempt counts. They include quick offline failures in the foreground.
+        let first = $0.nextAttempt ?? .distantPast
+        let second = $1.nextAttempt ?? .distantPast
+        if first != second { return first < second }
+        return ($0.attachment?.size ?? 0) < ($1.attachment?.size ?? 0)
+      }
     let complete = await sendInTurn(due.map(\.id))
-    requestRefresh()
     return complete && !snapshot.hasUnreadable
   }
 
@@ -439,6 +449,7 @@ actor InboxService {
     let onActivation = pendingActivation
     pendingActivation = false
     await report(scan)
+    guard !Task.isCancelled else { return }
     let trigger: CaptureQueue.Trigger = onActivation ? .activation : .scheduled
     let due = items.reversed().filter { item in
       uploads[item.id] == nil && (item.isDue(at: Date()) || (onActivation && item.state == .paused))
@@ -480,12 +491,18 @@ actor InboxService {
 }
 
 extension InboxService {
-  func discard(_ selected: QueueEntry) throws -> CaptureQueue.DiscardResult {
+  func discard(_ selected: QueueEntry) async throws -> CaptureQueue.DiscardResult {
     guard let queue else { throw CaptureFailure.storage }
     // A transfer waiting for a slot has no claim yet. The queue checks the current
     // owner under its lock, so it can still reject a discard that raced a real upload.
     let result = try queue.discard(selected)
-    if result != .blocked { uploads[selected.id]?.cancel() }
+    guard result != .blocked else { return result }
+    uploads[selected.id]?.cancel()
+    #if UPLINK_APP
+      if self === InboxService.shared && !fromExtension {
+        await UploadActivity.shared.discard(selected.id)
+      }
+    #endif
     return result
   }
 

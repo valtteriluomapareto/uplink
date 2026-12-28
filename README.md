@@ -161,6 +161,7 @@ captures saved. It omits filenames, text and destination details. iOS decides
 how large it appears. Text and one smaller file upload without it. Cancelling
 the activity stops the current attempt. Unfinished captures stay on this iPhone
 and can retry automatically. To stop retries, discard the capture from History.
+The Live Activity removes discarded captures from its count.
 
 On iOS 18, or when extended time is unavailable, iOS allows only a short time
 to finish in the background. Keep your iPhone unlocked so Uplink can verify
@@ -169,7 +170,8 @@ running out of background time can interrupt uploads. Unlock and reopen Uplink
 to resume, then check History for **Saved**.
 
 **Later**, a background refresh can send text and files up to 10 MB that are
-still unfinished, without you opening Uplink. iOS chooses when to run it and
+still unfinished, without you opening Uplink. Captures take turns, so a slow
+upload can’t use up every refresh. iOS chooses when to run the refresh and
 may skip it. The phone must be unlocked and online. Larger files wait until
 you open Uplink.
 

@@ -530,6 +530,8 @@ extension UploadLifetimeTests {
     for await _ in background.started.stream { break }
     // The smallest capture went first. The app's own files need no mark from Share.
     #expect(try queue.entry(text).state == .saved)
+    // The next pass is already requested if iOS ends the app during this one.
+    #expect(requests.withLock { $0 } == 1)
     refreshing.cancel()
     background.release.continuation.finish()
     #expect(await !refreshing.value)
@@ -599,7 +601,10 @@ extension UploadLifetimeTests {
     for id in result.ids { _ = await app.deliver(id, trigger: .scheduled) }
     #expect(await app.refreshUnfinished())
     #expect(try queue.entry(waiting.id).state == .saved)
-    #expect(requests.withLock { $0 } == 3)
+    #expect(requests.withLock { $0 } == 4)
+    // The extra pass finds nothing to send, so the requests stop.
+    #expect(await app.refreshUnfinished())
+    #expect(requests.withLock { $0 } == 4)
   }
 }
 
@@ -632,5 +637,162 @@ extension UploadLifetimeTests {
     #expect(await !app.refreshUnfinished())
     #expect(await fixture.noteWrites == count)
     #expect(try queue.entries().count { $0.state == .saved } == count)
+  }
+}
+
+extension UploadLifetimeTests {
+  @Test(.timeLimit(.minutes(1)))
+  func cancellingScanDuringReportLeavesFilesQueued() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let queue = CaptureQueue(directory: dir)
+    let fixture = UploadFixture()
+    fixture.release.continuation.finish()
+    let file = dir.appending(path: "synthetic.csv")
+    try fixture.bytes.write(to: file)
+    let note = try InboxNote(
+      capture: Capture(attachment: try queue.stage(file, as: .file)), repository: repo)
+    try queue.enqueue(note)
+    let service = InboxService(
+      keychain: fixture, client: GitHubClient { try await fixture.respond($0) }, queue: queue)
+
+    let scan = Task {
+      await service.resume(onActivation: true) { update in
+        if case .scanned = update { withUnsafeCurrentTask { $0?.cancel() } }
+      }
+    }
+    await scan.value
+    #expect(scan.isCancelled)
+    #expect(await fixture.assetWrites == 0)
+    #expect(try queue.entry(note.id).state == .queued)
+    await service.resume(onActivation: true)
+    #expect(try queue.entry(note.id).state == .saved)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func repeatedRefreshExpirationGivesWaitingFileATurn() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let queue = CaptureQueue(directory: dir)
+    let fixture = UploadFixture()
+    fixture.release.continuation.finish()
+    let file = dir.appending(path: "synthetic.csv")
+    try fixture.bytes.write(to: file)
+    let waiting = try InboxNote(
+      capture: Capture(attachment: try queue.stage(file, as: .file)), repository: repo)
+    try queue.enqueue(waiting)
+    let text = try InboxNote(capture: Capture(text: "slow"), repository: repo)
+    try queue.enqueue(text)
+    let service = InboxService(
+      keychain: fixture,
+      client: GitHubClient { request in
+        // Every refresh expires during the same note write.
+        if request.httpMethod == "PUT", request.url?.path.hasSuffix(text.path) == true {
+          withUnsafeCurrentTask { $0?.cancel() }
+          throw CancellationError()
+        }
+        return try await fixture.respond(request)
+      }, queue: queue)
+
+    let first = Task { await service.refreshUnfinished() }
+    #expect(await !first.value)
+    #expect(first.isCancelled)
+    #expect(try queue.entry(waiting.id).attempts == 0)
+    var retry = try queue.read(text.id)
+    retry.nextAttempt = Date(timeIntervalSinceNow: -1)
+    try queue.write(retry)
+    let second = Task { await service.refreshUnfinished() }
+    #expect(await !second.value)
+    #expect(second.isCancelled)
+    #expect(try queue.entry(waiting.id).state == .saved)
+    #expect(try queue.entry(text.id).attempts == 2)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func offlineAttemptsDoNotPutNoteBehindSlowFile() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let queue = CaptureQueue(directory: dir)
+    let fixture = UploadFixture()
+    // Uplink retried this note many times while it was open and offline.
+    let text = try InboxNote(capture: Capture(text: "offline"), repository: repo)
+    try queue.enqueue(text)
+    var tried = try queue.read(text.id)
+    tried.attempts = 8
+    tried.nextAttempt = Date(timeIntervalSinceNow: -60)
+    try queue.write(tried)
+    let file = dir.appending(path: "synthetic.csv")
+    try fixture.bytes.write(to: file)
+    let slow = try InboxNote(
+      capture: Capture(attachment: try queue.stage(file, as: .file)), repository: repo)
+    try queue.enqueue(slow)
+    let uploading = AsyncStream<Void>.makeStream()
+    let service = InboxService(
+      keychain: fixture,
+      client: GitHubClient { request in
+        // The file never finishes before the refresh expires.
+        if request.httpMethod == "PUT", request.url?.path.contains("/inbox/assets/") == true {
+          uploading.continuation.yield()
+          try await Task.sleep(for: .seconds(60))
+        }
+        return try await fixture.respond(request)
+      }, queue: queue)
+    var uploads = uploading.stream.makeAsyncIterator()
+
+    let first = Task { await service.refreshUnfinished() }
+    _ = await uploads.next()
+    first.cancel()
+    #expect(await !first.value)
+    #expect(try queue.entry(text.id).attempts == 8)
+    var retry = try queue.read(slow.id)
+    retry.nextAttempt = Date(timeIntervalSinceNow: -1)
+    try queue.write(retry)
+
+    let second = Task { await service.refreshUnfinished() }
+    _ = await uploads.next()
+    second.cancel()
+    #expect(await !second.value)
+    #expect(try queue.entry(text.id).state == .saved)
+    #expect(try queue.entry(slow.id).attempts == 2)
+  }
+}
+
+extension UploadLifetimeTests {
+  @MainActor @Test(arguments: [false, true])
+  func discardRemovesWaitingAndInterruptedFiles(alreadyFinished: Bool) {
+    let activity = UploadActivity()
+    let kept = UUID()
+    let dropped = UUID()
+    activity.begin(kept, fileSize: 1, userInitiated: false) {}
+    activity.begin(dropped, fileSize: 1, userInitiated: false) {}
+    activity.update(dropped, percent: 45)
+    if alreadyFinished { activity.finish(dropped, outcome: .unconfirmed) }
+    activity.discard(dropped)
+    activity.update(dropped, percent: 90)
+    activity.finish(dropped, outcome: .queued)
+    #expect(!activity.progress.needsExtendedTime)
+    #expect(activity.progress.completed == 0)
+    activity.finish(kept, outcome: .saved(commit: nil))
+    #expect(activity.progress.finished)
+    #expect(activity.progress.interrupted == 0)
+    #expect(activity.progress.subtitle(ended: true) == "1 of 1 saved")
+  }
+
+  @MainActor @Test func discardLastFileIgnoresCancelledStart() async {
+    let activity = UploadActivity()
+    let id = UUID()
+    activity.begin(id, fileSize: 4_000_000, userInitiated: false) {}
+    activity.discard(id)
+    let late = Task { @MainActor in
+      withUnsafeCurrentTask { $0?.cancel() }
+      activity.begin(id, fileSize: 4_000_000, userInitiated: false) {}
+    }
+    await late.value
+    #expect(activity.progress.finished)
+    #expect(activity.progress.total == 0)
+    #expect(activity.progress.subtitle(ended: true) == "Upload discarded")
   }
 }
