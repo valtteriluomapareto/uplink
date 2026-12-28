@@ -634,3 +634,74 @@ extension UploadLifetimeTests {
     #expect(try queue.entries().count { $0.state == .saved } == count)
   }
 }
+
+extension UploadLifetimeTests {
+  @Test(.timeLimit(.minutes(1)))
+  func cancellingScanDuringReportLeavesFilesQueued() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let queue = CaptureQueue(directory: dir)
+    let fixture = UploadFixture()
+    fixture.release.continuation.finish()
+    let file = dir.appending(path: "synthetic.csv")
+    try fixture.bytes.write(to: file)
+    let note = try InboxNote(
+      capture: Capture(attachment: try queue.stage(file, as: .file)), repository: repo)
+    try queue.enqueue(note)
+    let service = InboxService(
+      keychain: fixture, client: GitHubClient { try await fixture.respond($0) }, queue: queue)
+
+    let scan = Task {
+      await service.resume(onActivation: true) { update in
+        if case .scanned = update { withUnsafeCurrentTask { $0?.cancel() } }
+      }
+    }
+    await scan.value
+    #expect(scan.isCancelled)
+    #expect(await fixture.assetWrites == 0)
+    #expect(try queue.entry(note.id).state == .queued)
+    await service.resume(onActivation: true)
+    #expect(try queue.entry(note.id).state == .saved)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func repeatedRefreshExpirationGivesWaitingFileATurn() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let queue = CaptureQueue(directory: dir)
+    let fixture = UploadFixture()
+    fixture.release.continuation.finish()
+    let file = dir.appending(path: "synthetic.csv")
+    try fixture.bytes.write(to: file)
+    let waiting = try InboxNote(
+      capture: Capture(attachment: try queue.stage(file, as: .file)), repository: repo)
+    try queue.enqueue(waiting)
+    let text = try InboxNote(capture: Capture(text: "slow"), repository: repo)
+    try queue.enqueue(text)
+    let service = InboxService(
+      keychain: fixture,
+      client: GitHubClient { request in
+        // Every refresh expires during the same note write.
+        if request.httpMethod == "PUT", request.url?.path.hasSuffix(text.path) == true {
+          withUnsafeCurrentTask { $0?.cancel() }
+          throw CancellationError()
+        }
+        return try await fixture.respond(request)
+      }, queue: queue)
+
+    let first = Task { await service.refreshUnfinished() }
+    #expect(await !first.value)
+    #expect(first.isCancelled)
+    #expect(try queue.entry(waiting.id).attempts == 0)
+    var retry = try queue.read(text.id)
+    retry.nextAttempt = .distantPast
+    try queue.write(retry)
+    let second = Task { await service.refreshUnfinished() }
+    #expect(await !second.value)
+    #expect(second.isCancelled)
+    #expect(try queue.entry(waiting.id).state == .saved)
+    #expect(try queue.entry(text.id).attempts == 2)
+  }
+}
