@@ -20,10 +20,19 @@
 
 <p align="center">
   <img src="docs/images/first-use.png" width="23%" alt="Connect Uplink to GitHub">
-  <img src="docs/images/new-capture.png" width="23%" alt="Add a comment to a link and check the private destination">
-  <img src="docs/images/share-attachment.png" width="23%" alt="Queue a PDF from the share sheet">
-  <img src="docs/images/history.png" width="23%" alt="Find queued, unconfirmed and saved captures in History">
+  <img src="docs/images/new-capture.png" width="23%" alt="Write a note with a comment and check the private destination">
+  <img src="docs/images/share-attachment.png" width="23%" alt="Save a PDF to GitHub from the share sheet">
+  <img src="docs/images/history.png" width="23%" alt="Identify captures in History by their contents and upload status">
 </p>
+
+## What’s new in 1.1.0
+
+- Select up to **10 files** in Uplink or the share sheet. Each gets its own
+  [Markdown note](#markdown-notes) with your comment and a link to the file.
+- [Uploads can continue in the background](#background-uploads) when you switch
+  apps. On iOS 26 or later, a Live Activity can show progress.
+- Edit the title or text shared with a link. Find captures in History by
+  title, filename or first line.
 
 ## Try it
 
@@ -40,7 +49,7 @@
    needed. Add a comment and tap **Save to GitHub**. Once you see **Saved to GitHub**,
    open `inbox/` on the default branch to find the link and your comment together.
 
-You can also type a note, paste a link or attach a file in Uplink. The save
+You can also type a note, paste a link or attach files in Uplink. The save
 button stays above the keyboard. If the share sheet asks you to connect, finish
 setup in Uplink and share the item again. Uplink checks for a destination
 before importing a shared file. If the Keychain is locked, unlock your

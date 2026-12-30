@@ -1,13 +1,13 @@
-Save a link, a passage or a file from your iPhone to a private GitHub repository. Uplink creates a Markdown note in your inbox folder. Add a comment while you still remember why you saved it.
+Save links, selected text, photos and documents from your iPhone as Markdown notes in a private GitHub repository. Add a comment while you still remember why you saved something.
 
-From another app, tap Share and choose Uplink. You can also open Uplink to write a note, paste a link or attach a photo or document.
+Tap Share and choose Uplink without leaving the app you’re using. Or open Uplink to write a note, paste a link or pick files from Photos or Files.
 
-• Keep the source link alongside your own words.
-• Attach a file and follow the relative link from the Markdown note.
-• Check History to see what reached GitHub and what still needs attention.
-• Save to the queue when offline. Open Uplink when you're back online to finish uploading.
+• Keep the source link alongside your own words. Edit the title or text that comes with the link.
+• Select up to 10 files at once. Each gets its own note with your comment and a link to the file.
+• Find a capture in History by its title, filename or first line. See what’s saved and retry unfinished uploads.
+• Save offline and keep working. Uploads can continue when you switch apps. If iOS pauses them, reopen Uplink while online with your iPhone unlocked.
 
-Uplink sends your captures directly to GitHub. Attachments keep their original metadata, which can include a photo’s location.
+Uplink sends your captures directly to GitHub. Notes go in inbox/ and files go in inbox/assets/. Notes can include original filenames. Files retain metadata such as photo location.
 
 Getting started
 
